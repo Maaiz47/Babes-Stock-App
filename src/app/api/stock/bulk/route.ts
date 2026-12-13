@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { bulkAction, bulkCreateStockItems, bulkPhysicalCount } from '@/lib/db';
+import { bulkAction, bulkCreateStockItems, bulkSetQuantity } from '@/lib/db';
 import { getSession } from '@/lib/session';
 
 export async function POST(req: NextRequest) {
@@ -14,7 +14,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (body.action === 'bulk_count') {
-      const result = await bulkPhysicalCount(body.items, changedBy);
+      const result = await bulkSetQuantity(body.items, changedBy);
       return NextResponse.json(result);
     }
 

@@ -6,7 +6,7 @@ import { Select } from './ui/select';
 import { Button } from './ui/button';
 import { Badge } from './ui/badge';
 import type { StockFilters } from '@/lib/types';
-import { SlidersHorizontal, X, AlertTriangle, ChevronDown, ChevronUp, CalendarClock } from 'lucide-react';
+import { SlidersHorizontal, X, ChevronDown, ChevronUp, CalendarClock } from 'lucide-react';
 import { cn, getDatePreset } from '@/lib/utils';
 
 const EMPTY: StockFilters = {
@@ -14,7 +14,6 @@ const EMPTY: StockFilters = {
   date_added_from: '', date_added_to: '',
   date_removed_from: '', date_removed_to: '',
   stored_by: '', released_to: '', received_by: '',
-  mismatch_only: false, mismatch_type: '',
 };
 
 interface Props {
@@ -179,25 +178,7 @@ export function FilterPanel({ filters, onChange, categories, locations, racks }:
             </div>
           </div>
 
-          <div className="flex items-center justify-between pt-1">
-            <label className="flex items-center gap-2 cursor-pointer text-sm text-gray-300 hover:text-white transition-colors">
-              <div
-                onClick={() => onChange({ ...filters, mismatch_only: !filters.mismatch_only, mismatch_type: '' })}
-                className={cn(
-                  'w-8 h-4.5 rounded-full border transition-colors flex items-center px-0.5 cursor-pointer',
-                  filters.mismatch_only
-                    ? 'bg-amber-500 border-amber-500'
-                    : 'bg-white/10 border-white/20'
-                )}
-              >
-                <div className={cn(
-                  'w-3.5 h-3.5 rounded-full bg-white transition-transform',
-                  filters.mismatch_only ? 'translate-x-3' : 'translate-x-0'
-                )} />
-              </div>
-              <AlertTriangle size={13} className="text-amber-400" />
-              Quantity mismatches only
-            </label>
+          <div className="flex items-center justify-end pt-1">
 
             {activeCount > 0 && (
               <Button variant="ghost" size="sm" onClick={clear} className="text-xs gap-1">

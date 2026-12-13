@@ -9,10 +9,8 @@ export interface StockItem {
   location?: string | null;
   rack_number?: string;
   quantity: number;
-  location_total?: number;   // ← add this line
-  physical_quantity?: number | null;
-  quantity_mismatch: boolean;
-  mismatch_type: 'excess' | 'missing' | null;
+  /** Total of this stock number across every location, when the query supplies it. */
+  location_total?: number;
   status: StockStatus;
   date_added: string;
   date_removed?: string | null;
@@ -32,7 +30,6 @@ export interface StockItemInput {
   location?: string | null;
   rack_number?: string;
   quantity: number;
-  physical_quantity?: number | null;
   status: StockStatus;
   date_added: string;
   date_removed?: string | null;
@@ -55,16 +52,13 @@ export interface StockFilters {
   stored_by: string;
   released_to: string;
   received_by: string;
-  mismatch_only: boolean;
-  mismatch_type: string;
 }
 
 export interface BulkActionPayload {
   ids: string[];
-  action: 'delete' | 'update_status' | 'update_physical_qty';
+  action: 'delete' | 'update_status';
   data?: {
     status?: StockStatus;
-    physical_quantity?: number;
   };
 }
 

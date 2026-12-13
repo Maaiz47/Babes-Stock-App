@@ -58,8 +58,6 @@ export function BulkActions({ selectedIds, allItems, onDone, onClearSelection }:
       'Location': r.location ?? '',
       'Rack Number': r.rack_number ?? '',
       'Quantity': r.quantity,
-      'Physical Count': r.physical_quantity ?? '',
-      'Mismatch': r.quantity_mismatch ? 'YES' : 'NO',
       'Status': STATUS_LABELS[r.status],
       'Date Added': formatDate(r.date_added),
       'Date Removed': formatDate(r.date_removed),
@@ -86,7 +84,7 @@ export function BulkActions({ selectedIds, allItems, onDone, onClearSelection }:
             <Tag size={13} /> Set Status
           </Button>
           <Button variant="outline" size="sm" onClick={() => setCountOpen(true)} disabled={loading}>
-            <Hash size={13} /> Physical Count
+            <Hash size={13} /> Enter Counts
           </Button>
           <Button variant="outline" size="sm" onClick={exportSelected} disabled={loading}>
             <Download size={13} /> Export

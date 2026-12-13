@@ -7,7 +7,7 @@ import { Badge } from './ui/badge';
 import { Dialog } from './ui/dialog';
 import { useToast } from './ui/toast';
 import {
-  Pencil, Trash2, Copy, AlertTriangle, TrendingUp, ChevronUp, ChevronDown,
+  Pencil, Trash2, Copy, AlertTriangle, ChevronUp, ChevronDown,
   ChevronsUpDown, MapPin, Building2, Package
 } from 'lucide-react';
 
@@ -178,9 +178,7 @@ export function StockTable({ items, loading, selectedIds, onSelectChange, onEdit
                   }}
                   className={cn(
                     'group cursor-pointer transition-colors active:bg-white/8',
-                    selected ? 'bg-violet-500/8' : 'hover:bg-white/3',
-                    item.mismatch_type === 'missing' ? 'border-l-2 border-l-red-500' :
-                    item.mismatch_type === 'excess' ? 'border-l-2 border-l-teal-500' : ''
+                    selected ? 'bg-violet-500/8' : 'hover:bg-white/3'
                   )}
                 >
                   <td className="px-3 py-3" onClick={(e) => toggleItem(e, item.id)}>
@@ -197,8 +195,6 @@ export function StockTable({ items, loading, selectedIds, onSelectChange, onEdit
                   <td className="px-3 py-3">
                     <div className="flex items-center gap-2">
                       <span className="font-medium text-gray-100">{item.name}</span>
-                      {item.mismatch_type === 'missing' && <AlertTriangle size={13} className="text-red-400 shrink-0" />}
-                      {item.mismatch_type === 'excess' && <TrendingUp size={13} className="text-teal-400 shrink-0" />}
                     </div>
                     {item.description && (
                       <p className="text-xs text-gray-500 truncate max-w-[160px] sm:max-w-xs mt-0.5">{item.description}</p>
@@ -225,19 +221,7 @@ export function StockTable({ items, loading, selectedIds, onSelectChange, onEdit
                     </div>
                   </td>
                   <td className="px-3 py-3">
-                    <div className="flex items-center gap-2">
-                      <span className="font-semibold text-gray-100">{item.quantity}</span>
-                      {item.physical_quantity !== null && item.physical_quantity !== undefined && (
-                        <span className={cn(
-                          'text-xs px-1.5 py-0.5 rounded font-mono',
-                          item.mismatch_type === 'missing' ? 'bg-red-500/15 text-red-400' :
-                          item.mismatch_type === 'excess' ? 'bg-teal-500/15 text-teal-400' :
-                          'bg-emerald-500/15 text-emerald-400'
-                        )}>
-                          /{item.physical_quantity}
-                        </span>
-                      )}
-                    </div>
+                    <span className="font-semibold text-gray-100">{item.quantity}</span>
                   </td>
                   <td className="px-3 py-3">
                     <Badge className={STATUS_COLORS[item.status]}>{STATUS_LABELS[item.status]}</Badge>

@@ -20,7 +20,6 @@ interface FormData {
   location: string;
   rack_number: string;
   quantity: string;
-  physical_quantity: string;
   status: StockStatus;
   date_added: string;
   received_by: string;
@@ -53,7 +52,6 @@ export function StockForm({ open, onClose, onSaved, item, template, locations = 
       location: '',
       rack_number: '',
       quantity: '0',
-      physical_quantity: '',
       status: 'in-stock',
       date_added: today,
       received_by: '',
@@ -73,7 +71,6 @@ export function StockForm({ open, onClose, onSaved, item, template, locations = 
           location: item.location ?? '',
           rack_number: item.rack_number ?? '',
           quantity: String(item.quantity),
-          physical_quantity: item.physical_quantity != null ? String(item.physical_quantity) : '',
           status: item.status,
           date_added: item.date_added,
           received_by: item.received_by ?? '',
@@ -89,7 +86,6 @@ export function StockForm({ open, onClose, onSaved, item, template, locations = 
           location: template.location ?? '',
           rack_number: template.rack_number ?? '',
           quantity: '0',
-          physical_quantity: '',
           status: template.status,
           date_added: new Date().toISOString().split('T')[0],
           received_by: '',
@@ -105,7 +101,6 @@ export function StockForm({ open, onClose, onSaved, item, template, locations = 
           location: '',
           rack_number: '',
           quantity: '0',
-          physical_quantity: '',
           status: 'in-stock',
           date_added: new Date().toISOString().split('T')[0],
           received_by: '',
@@ -127,7 +122,6 @@ export function StockForm({ open, onClose, onSaved, item, template, locations = 
         location: data.location || null,
         rack_number: data.rack_number || undefined,
         quantity: Number(data.quantity),
-        physical_quantity: data.physical_quantity !== '' ? Number(data.physical_quantity) : null,
         status: data.status,
         date_added: data.date_added,
         received_by: data.received_by || null,
@@ -230,16 +224,8 @@ export function StockForm({ open, onClose, onSaved, item, template, locations = 
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Field label="System Quantity *" hint="Official record count · adjust via +/− quick action on the table" error={errors.quantity?.message}>
+          <Field label="Quantity *" hint="How many are on the shelf · adjust via the quick action on the table" error={errors.quantity?.message}>
             <Input type="number" min={0} {...register('quantity')} />
-          </Field>
-          <Field label="Physical Count" hint="Actual counted qty · leave blank until a count is done" error={errors.physical_quantity?.message}>
-            <Input
-              type="number"
-              min={0}
-              {...register('physical_quantity')}
-              placeholder="Leave blank if not yet counted"
-            />
           </Field>
         </div>
 

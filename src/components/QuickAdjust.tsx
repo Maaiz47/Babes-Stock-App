@@ -8,30 +8,27 @@ import type { StockItem } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { Minus, Plus, Hash, ClipboardList, X, AlertTriangle, ArrowRightLeft } from 'lucide-react';
 
-type AdjustType = 'subtract' | 'add' | 'count' | 'set_system' | 'move';
+type AdjustType = 'subtract' | 'add' | 'set_system' | 'move';
 
 interface Props {
   item: StockItem | null;
   onClose: () => void;
   onSaved: () => void;
-  onMismatchResolved?: () => void;
   locations?: string[];
 }
 
 const TYPES: { value: AdjustType; label: string; icon: React.ReactNode; activeColor: string; activeBg: string }[] = [
   { value: 'subtract', label: 'Remove',    icon: <Minus size={15} />,        activeColor: 'text-red-400',     activeBg: 'border-red-500/40 bg-red-500/10' },
   { value: 'add',      label: 'Add',       icon: <Plus size={15} />,         activeColor: 'text-emerald-400', activeBg: 'border-emerald-500/40 bg-emerald-500/10' },
-  { value: 'count',    label: 'Count',     icon: <ClipboardList size={15} />, activeColor: 'text-amber-400',  activeBg: 'border-amber-500/40 bg-amber-500/10' },
-  { value: 'set_system', label: 'Set Qty', icon: <Hash size={15} />,         activeColor: 'text-blue-400',   activeBg: 'border-blue-500/40 bg-blue-500/10' },
+  { value: 'set_system', label: 'Set to', icon: <Hash size={15} />,        activeColor: 'text-blue-400',   activeBg: 'border-blue-500/40 bg-blue-500/10' },
 ];
 
 function defaultAmount(type: AdjustType, item: StockItem): string {
-  if (type === 'count') return String(item.physical_quantity ?? item.quantity);
   if (type === 'set_system') return String(item.quantity);
   return '1';
 }
 
-export function QuickAdjust({ item, onClose, onSaved, onMismatchResolved, locations }: Props) {
+export function QuickAdjust({ item, onClose, onSaved, locations }: Props) {
   const { success, error: toastError } = useToast();
   const [type, setType] = useState<AdjustType>('subtract');
   const [amount, setAmount] = useState('1');
@@ -77,23 +74,8 @@ export function QuickAdjust({ item, onClose, onSaved, onMismatchResolved, locati
     ? num
     : item.quantity;
 
-  const newPhysical = type === 'add'
-    ? (item.physical_quantity ?? item.quantity) + num
-    : type === 'subtract'
-    ? Math.max(0, (item.physical_quantity ?? item.quantity) - num)
-    : type === 'count'
-    ? num
-    : item.physical_quantity;
-
   const systemChanged = newSystemQty !== item.quantity;
-  const physicalMismatch = newPhysical != null && newPhysical !== newSystemQty;
   const wouldGoNegative = type === 'subtract' && newSystemQty < 0;
-
-  // Detect whether this operation would resolve a quantity mismatch
-  const willResolveMismatch =
-    item.quantity_mismatch &&
-    ((type === 'count' && num === item.quantity) ||
-     (type === 'set_system' && item.physical_quantity !== null && num === item.physical_quantity));
 
   const submit = async () => {
     setSaving(true);
@@ -126,7 +108,6 @@ export function QuickAdjust({ item, onClose, onSaved, onMismatchResolved, locati
       success('Updated', `${item.name}`);
       onSaved();
       onClose();
-      if (willResolveMismatch) onMismatchResolved?.();
     } catch (e) {
       toastError('Failed', String(e));
     } finally {
@@ -164,16 +145,9 @@ export function QuickAdjust({ item, onClose, onSaved, onMismatchResolved, locati
               <h3 className="text-base font-semibold text-white">{item.name}</h3>
               <div className="flex items-center gap-3 mt-0.5">
                 <span className="text-sm">
-                  <span className="text-gray-500">System </span>
+                  <span className="text-gray-500">In stock </span>
                   <strong className="text-white">{item.quantity}</strong>
                 </span>
-                {item.physical_quantity != null && (
-                  <span className={cn('text-sm flex items-center gap-1', item.quantity_mismatch ? 'text-amber-400' : 'text-gray-400')}>
-                    {item.quantity_mismatch && <AlertTriangle size={11} />}
-                    <span className="text-gray-500">Physical </span>
-                    <strong>{item.physical_quantity}</strong>
-                  </span>
-                )}
               </div>
             </div>
             <button type="button" onClick={onClose} className="p-1.5 rounded-lg text-gray-500 hover:text-gray-300 hover:bg-white/8">
@@ -347,7 +321,7 @@ export function QuickAdjust({ item, onClose, onSaved, onMismatchResolved, locati
           {type !== 'move' && (
             <div>
               <label className="text-xs text-gray-500 mb-1.5 block">
-                {type === 'count' ? 'Physical count' : type === 'set_system' ? 'Set system quantity to' : 'Quantity'}
+                {type === 'set_system' ? 'Set stock count to' : 'Quantity'}
               </label>
               <div className="flex items-center gap-2">
                 <button
@@ -382,46 +356,28 @@ export function QuickAdjust({ item, onClose, onSaved, onMismatchResolved, locati
               'rounded-xl px-4 py-3 space-y-1.5 border',
               systemChanged ? 'bg-red-500/8 border-red-500/20' : 'bg-white/4 border-white/8'
             )}>
-              {type !== 'count' && (
-                <div className="flex items-center justify-between text-sm">
-                  <span className={cn('font-medium', systemChanged ? 'text-red-300' : 'text-gray-400')}>
-                    {systemChanged && <AlertTriangle size={12} className="inline mr-1" />}
-                    System qty
-                  </span>
-                  <span>
-                    <span className="text-gray-500">{item.quantity}</span>
-                    <span className="text-gray-600 mx-1.5">→</span>
-                    <strong className={cn(
-                      type === 'add' ? 'text-emerald-400' :
-                      type === 'subtract' ? 'text-red-400' :
-                      'text-blue-400'
-                    )}>{newSystemQty}</strong>
-                  </span>
-                </div>
-              )}
-              {newPhysical != null && (
-                <div className="flex items-center justify-between text-sm">
-                  <span className="text-gray-400">Physical qty</span>
-                  <span>
-                    <span className="text-gray-500">{item.physical_quantity ?? '—'}</span>
-                    <span className="text-gray-600 mx-1.5">→</span>
-                    <strong className={physicalMismatch ? 'text-amber-400' : 'text-emerald-400'}>{newPhysical}</strong>
-                  </span>
-                </div>
-              )}
-              {newSystemQty < 0 && (
+              <div className="flex items-center justify-between text-sm">
+                <span className={cn('font-medium', systemChanged ? 'text-red-300' : 'text-gray-400')}>
+                  {systemChanged && <AlertTriangle size={12} className="inline mr-1" />}
+                  Stock count
+                </span>
+                <span>
+                  <span className="text-gray-500">{item.quantity}</span>
+                  <span className="text-gray-600 mx-1.5">→</span>
+                  <strong className={cn(
+                    type === 'add' ? 'text-emerald-400' :
+                    type === 'subtract' ? 'text-red-400' :
+                    'text-blue-400'
+                  )}>{newSystemQty}</strong>
+                </span>
+              </div>              {newSystemQty < 0 && (
                 <p className="text-xs text-red-400 flex items-center gap-1 pt-0.5 border-t border-white/8">
-                  <AlertTriangle size={11} /> System qty goes negative — item will be flagged as mismatch
-                </p>
-              )}
-              {physicalMismatch && newSystemQty >= 0 && (
-                <p className="text-xs text-amber-400 flex items-center gap-1 pt-0.5 border-t border-white/8">
-                  <AlertTriangle size={11} /> Physical and system will not match — flagged as mismatch
+                  <AlertTriangle size={11} /> Stock count goes below zero
                 </p>
               )}
               {type === 'set_system' && (
                 <p className="text-xs text-blue-300 flex items-center gap-1 pt-0.5 border-t border-white/8">
-                  <AlertTriangle size={11} /> Direct system quantity override — use with care
+                  <AlertTriangle size={11} /> Sets the count directly — use with care
                 </p>
               )}
             </div>
@@ -446,7 +402,7 @@ export function QuickAdjust({ item, onClose, onSaved, onMismatchResolved, locati
                 <AlertTriangle size={15} />
                 Stock will go to {newSystemQty} — below zero
               </p>
-              <p className="text-xs text-gray-400">This flags a mismatch and records the removal, but the system quantity will be negative. Only proceed if the stock was actually taken.</p>
+              <p className="text-xs text-gray-400">This records the removal, but the stock count will be negative. Only proceed if the stock was actually taken.</p>
               <div className="flex gap-2">
                 <Button variant="ghost" size="sm" className="flex-1" onClick={() => setConfirmNegative(false)}>
                   Cancel

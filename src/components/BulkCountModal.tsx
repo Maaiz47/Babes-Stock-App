@@ -35,9 +35,9 @@ export function BulkCountModal({ open, onClose, onDone, selectedItems }: Props) 
         stock_number: item.stock_number,
         name: item.name,
         system_qty: item.quantity,
-        // Default to existing physical count, fall back to system qty
-        physical_qty: item.physical_quantity ?? item.quantity,
-        original_physical: item.physical_quantity ?? null,
+        // Pre-filled with the current count so an unchanged row is a no-op.
+        physical_qty: item.quantity,
+        original_physical: item.quantity,
       })));
     }
   }, [open, selectedItems]);
@@ -57,12 +57,12 @@ export function BulkCountModal({ open, onClose, onDone, selectedItems }: Props) 
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'bulk_count',
-          items: rows.map(r => ({ id: r.id, physical_quantity: r.physical_qty })),
+          items: rows.map(r => ({ id: r.id, quantity: r.physical_qty })),
         }),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error);
-      success('Physical counts updated', `${json.updated} items saved${mismatches > 0 ? `, ${mismatches} mismatches flagged` : ''}`);
+      success('Counts updated', `${json.updated} items saved${mismatches > 0 ? `, ${mismatches} mismatches flagged` : ''}`);
       onDone();
       onClose();
     } catch (e) {
@@ -73,7 +73,7 @@ export function BulkCountModal({ open, onClose, onDone, selectedItems }: Props) 
   };
 
   return (
-    <Dialog open={open} onClose={onClose} title="Bulk Physical Count" size="lg">
+    <Dialog open={open} onClose={onClose} title="Bulk Count" size="lg">
       <div className="flex flex-col gap-4">
         <div className="flex items-center justify-between text-xs text-gray-500">
           <span>{rows.length} items · tap +/− to adjust each count</span>

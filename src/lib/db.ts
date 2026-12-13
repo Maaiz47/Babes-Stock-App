@@ -1,5 +1,5 @@
 import { sql } from '@vercel/postgres';
-import type { StockItem, StockItemInput, StockFilters, BulkActionPayload } from './types';
+import type { StockItem, StockItemInput, StockFilters, BulkActionPayload, StockStatus } from './types';
 import { initMedsSchema } from './meds';
 
 export async function initDB() {
@@ -112,7 +112,6 @@ export async function initDB() {
 
 function mapRow(row: Record<string, unknown>): StockItem {
   const qty = Number(row.quantity ?? 0);
-  const physQty = row.physical_quantity != null ? Number(row.physical_quantity) : null;
   return {
     id: String(row.id),
     stock_number: String(row.stock_number),
@@ -123,9 +122,6 @@ function mapRow(row: Record<string, unknown>): StockItem {
     rack_number: row.rack_number ? String(row.rack_number) : undefined,
     quantity: qty,
     location_total: row.location_total != null ? Number(row.location_total) : undefined,
-    physical_quantity: physQty,
-    quantity_mismatch: physQty !== null && physQty !== qty,
-    mismatch_type: physQty === null ? null : physQty < qty ? 'missing' : physQty > qty ? 'excess' : null,
     status: String(row.status) as StockItem['status'],
     date_added: String(row.date_added).split('T')[0],
     date_removed: row.date_removed ? String(row.date_removed).split('T')[0] : null,
@@ -205,13 +201,6 @@ export async function getStockItems(filters: Partial<StockFilters> = {}): Promis
     values.push(`%${filters.received_by}%`);
     idx++;
   }
-  if (filters.mismatch_type === 'missing') {
-    conditions.push(`(physical_quantity IS NOT NULL AND physical_quantity < quantity)`);
-  } else if (filters.mismatch_type === 'excess') {
-    conditions.push(`(physical_quantity IS NOT NULL AND physical_quantity > quantity)`);
-  } else if (filters.mismatch_only) {
-    conditions.push(`(physical_quantity IS NOT NULL AND physical_quantity != quantity)`);
-  }
 
   const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
   const query = `SELECT *, SUM(quantity) OVER (PARTITION BY stock_number) AS location_total FROM stock_items ${where} ORDER BY created_at DESC`;
@@ -225,18 +214,15 @@ export async function getTotalCount(): Promise<number> {
   return result.rows[0].count as number;
 }
 
-export async function getStats(): Promise<{ total: number; in_stock: number; low_stock: number; mismatches: number; missing: number; excess: number }> {
+export async function getStats(): Promise<{ total: number; in_stock: number; low_stock: number }> {
   const result = await sql`
     SELECT
       COUNT(*)::int AS total,
       COUNT(*) FILTER (WHERE status = 'in-stock')::int AS in_stock,
-      COUNT(*) FILTER (WHERE status = 'low-stock')::int AS low_stock,
-      COUNT(*) FILTER (WHERE physical_quantity IS NOT NULL AND physical_quantity != quantity)::int AS mismatches,
-      COUNT(*) FILTER (WHERE physical_quantity IS NOT NULL AND physical_quantity < quantity)::int AS missing,
-      COUNT(*) FILTER (WHERE physical_quantity IS NOT NULL AND physical_quantity > quantity)::int AS excess
+      COUNT(*) FILTER (WHERE status = 'low-stock')::int AS low_stock
     FROM stock_items
   `;
-  return result.rows[0] as { total: number; in_stock: number; low_stock: number; mismatches: number; missing: number; excess: number };
+  return result.rows[0] as { total: number; in_stock: number; low_stock: number };
 }
 
 export async function getStockItem(id: string): Promise<StockItem | null> {
@@ -254,7 +240,7 @@ export async function createStockItem(input: StockItemInput, changedBy?: string)
     ) VALUES (
       ${input.stock_number}, ${input.name}, ${input.description ?? null},
       ${input.category ?? null}, ${input.location ?? null}, ${input.rack_number ?? null},
-      ${input.quantity}, ${input.physical_quantity ?? null},
+      ${input.quantity}, ${input.quantity},
       ${input.status}, ${input.date_added}, ${input.date_removed ?? null},
       ${input.released_to ?? null}, ${input.received_by ?? null},
       ${input.stored_by ?? null}, ${input.notes ?? null}
@@ -264,7 +250,7 @@ export async function createStockItem(input: StockItemInput, changedBy?: string)
   const item = mapRow(result.rows[0]);
   await sql`
     INSERT INTO stock_history (stock_item_id, stock_number, change_type, quantity_before, quantity_after, physical_before, physical_after, delta, notes, changed_by)
-    VALUES (${item.id}, ${item.stock_number}, 'create', 0, ${item.quantity}, null, ${item.physical_quantity ?? null}, ${item.quantity}, null, ${changedBy ?? null})
+    VALUES (${item.id}, ${item.stock_number}, 'create', 0, ${item.quantity}, null, ${item.quantity}, ${item.quantity}, null, ${changedBy ?? null})
   `;
   return item;
 }
@@ -279,7 +265,7 @@ export async function updateStockItem(id: string, input: Partial<StockItemInput>
 
   const allowed: (keyof StockItemInput)[] = [
     'stock_number', 'name', 'description', 'category', 'location', 'rack_number',
-    'quantity', 'physical_quantity', 'status', 'date_added', 'date_removed',
+    'quantity', 'status', 'date_added', 'date_removed',
     'released_to', 'received_by', 'stored_by', 'notes'
   ];
 
@@ -355,14 +341,6 @@ export async function bulkAction(payload: BulkActionPayload, changedBy?: string)
     return { affected: result.rowCount ?? 0 };
   }
 
-  if (payload.action === 'update_physical_qty' && payload.data?.physical_quantity !== undefined) {
-    const values: unknown[] = [...payload.ids, payload.data.physical_quantity];
-    const result = await sql.query(
-      `UPDATE stock_items SET physical_quantity = $${payload.ids.length + 1}, updated_at = NOW() WHERE id IN (${placeholders})`,
-      values
-    );
-    return { affected: result.rowCount ?? 0 };
-  }
 
   return { affected: 0 };
 }
@@ -380,23 +358,25 @@ export async function bulkCreateStockItems(
   for (const item of items) {
     try {
       if (mode === 'count') {
-        const physQty = item.physical_quantity ?? null;
-        const sysQty = item.quantity; // preserve system qty as-is
-        // Try to update existing item (match on stock_number + location)
+        // A counted figure IS the stock figure now that there is one count.
+        // It used to land in physical_quantity and sit there disagreeing with
+        // quantity until someone reconciled the two; it now simply sets the
+        // stock level, which is what importing a count sheet always meant.
+        const countedQty = item.quantity;
         const existing = await sql.query(
-          `SELECT id, stock_number, quantity, physical_quantity FROM stock_items WHERE stock_number = $1 AND COALESCE(location, '') = COALESCE($2, '') LIMIT 1`,
+          `SELECT id, stock_number, quantity FROM stock_items WHERE stock_number = $1 AND COALESCE(location, '') = COALESCE($2, '') LIMIT 1`,
           [item.stock_number, item.location ?? null]
         );
-        let rowId: string, rowStockNumber: string, rowQty: number;
+        let rowId: string, rowStockNumber: string, qtyBefore: number;
         if (existing.rows.length > 0) {
           const r = existing.rows[0];
+          qtyBefore = Number(r.quantity);
           await sql.query(
-            `UPDATE stock_items SET physical_quantity = $1, updated_at = NOW() WHERE id = $2`,
-            [physQty, r.id]
+            `UPDATE stock_items SET quantity = $1, physical_quantity = $1, updated_at = NOW() WHERE id = $2`,
+            [countedQty, r.id]
           );
           rowId = String(r.id);
           rowStockNumber = String(r.stock_number);
-          rowQty = Number(r.quantity);
         } else {
           const ins = await sql`
             INSERT INTO stock_items (
@@ -405,18 +385,18 @@ export async function bulkCreateStockItems(
             ) VALUES (
               ${item.stock_number}, ${item.name}, ${item.description ?? null},
               ${item.category ?? null}, ${item.location ?? null}, ${item.rack_number ?? null},
-              ${sysQty}, ${physQty},
+              ${countedQty}, ${countedQty},
               ${item.status}, ${item.date_added}, ${item.stored_by ?? null}, ${item.notes ?? null}
             )
-            RETURNING id, stock_number, quantity
+            RETURNING id, stock_number
           `;
+          qtyBefore = 0;
           rowId = String(ins.rows[0].id);
           rowStockNumber = String(ins.rows[0].stock_number);
-          rowQty = Number(ins.rows[0].quantity);
         }
         await sql`
-          INSERT INTO stock_history (stock_item_id, stock_number, change_type, quantity_before, quantity_after, physical_before, physical_after, notes, changed_by)
-          VALUES (${rowId}, ${rowStockNumber}, 'count', ${rowQty}, ${rowQty}, null, ${physQty}, 'Imported count', ${changedBy ?? null})
+          INSERT INTO stock_history (stock_item_id, stock_number, change_type, quantity_before, quantity_after, delta, notes, changed_by)
+          VALUES (${rowId}, ${rowStockNumber}, 'count', ${qtyBefore}, ${countedQty}, ${countedQty - qtyBefore}, 'Imported count', ${changedBy ?? null})
         `;
       } else if (mode === 'release') {
         const existing = await sql.query(
@@ -442,7 +422,7 @@ export async function bulkCreateStockItems(
             ) VALUES (
               ${item.stock_number}, ${item.name}, ${item.description ?? null},
               ${item.category ?? null}, ${item.location ?? null}, ${item.rack_number ?? null},
-              ${item.quantity}, ${item.physical_quantity ?? null},
+              ${item.quantity}, ${item.quantity},
               'removed', ${item.date_added}, ${item.date_removed ?? null},
               ${item.released_to ?? null}, ${item.received_by ?? null},
               ${item.stored_by ?? null}, ${item.notes ?? null}
@@ -466,8 +446,8 @@ export async function bulkCreateStockItems(
         if (existing.rows.length > 0) {
           const r = existing.rows[0];
           await sql.query(
-            `UPDATE stock_items SET name = $1, description = $2, category = $3, location = $4, rack_number = $5, quantity = $6, physical_quantity = $7, status = $8, date_added = $9, date_removed = $10, released_to = $11, received_by = $12, stored_by = $13, notes = $14, updated_at = NOW() WHERE id = $15`,
-            [item.name, item.description ?? null, item.category ?? null, item.location ?? null, item.rack_number ?? null, item.quantity, item.physical_quantity ?? null, item.status, item.date_added, item.date_removed ?? null, item.released_to ?? null, item.received_by ?? null, item.stored_by ?? null, item.notes ?? null, r.id]
+            `UPDATE stock_items SET name = $1, description = $2, category = $3, location = $4, rack_number = $5, quantity = $6, physical_quantity = $6, status = $8, date_added = $9, date_removed = $10, released_to = $11, received_by = $12, stored_by = $13, notes = $14, updated_at = NOW() WHERE id = $15`,
+            [item.name, item.description ?? null, item.category ?? null, item.location ?? null, item.rack_number ?? null, item.quantity, item.status, item.date_added, item.date_removed ?? null, item.released_to ?? null, item.received_by ?? null, item.stored_by ?? null, item.notes ?? null, r.id]
           );
           rowId = String(r.id);
           rowStockNumber = String(r.stock_number);
@@ -481,7 +461,7 @@ export async function bulkCreateStockItems(
             ) VALUES (
               ${item.stock_number}, ${item.name}, ${item.description ?? null},
               ${item.category ?? null}, ${item.location ?? null}, ${item.rack_number ?? null},
-              ${item.quantity}, ${item.physical_quantity ?? null},
+              ${item.quantity}, ${item.quantity},
               ${item.status}, ${item.date_added}, ${item.date_removed ?? null},
               ${item.released_to ?? null}, ${item.received_by ?? null},
               ${item.stored_by ?? null}, ${item.notes ?? null}
@@ -508,7 +488,7 @@ export async function bulkCreateStockItems(
 
 export async function adjustQuantity(
   id: string,
-  type: 'add' | 'subtract' | 'set_system' | 'count',
+  type: 'add' | 'subtract' | 'set_system',
   amount: number,
   opts?: { notes?: string; changed_by?: string; taken_by?: string; brought_by?: string }
 ): Promise<StockItem> {
@@ -516,22 +496,14 @@ export async function adjustQuantity(
   if (!current) throw new Error('Item not found');
 
   let newQty = current.quantity;
-  let newPhysical = current.physical_quantity ?? null;
+  if (type === 'add') newQty = current.quantity + amount;
+  else if (type === 'subtract') newQty = current.quantity - amount;
+  else if (type === 'set_system') newQty = amount;
 
-  if (type === 'add') {
-    newQty = current.quantity + amount;
-    // Mirror the change on physical stock too
-    newPhysical = (current.physical_quantity ?? current.quantity) + amount;
-  } else if (type === 'subtract') {
-    newQty = current.quantity - amount;
-    newPhysical = Math.max(0, (current.physical_quantity ?? current.quantity) - amount);
-  } else if (type === 'set_system') {
-    newQty = amount;
-    // physical stays unchanged for manual system overrides
-  } else if (type === 'count') {
-    newPhysical = amount;
-    // system qty stays unchanged — mismatch will be flagged
-  }
+  // physical_quantity is vestigial now that there is one count, but it is kept
+  // in step with quantity so applyConsolidation's delete branch — which targets
+  // rows where it IS NULL — can never fire on a live row again.
+  const newPhysical = newQty;
 
   const takenBy = type === 'subtract' && opts?.taken_by ? opts.taken_by : null;
   const broughtBy = type === 'add' && opts?.brought_by ? opts.brought_by : null;
@@ -552,7 +524,7 @@ export async function adjustQuantity(
     VALUES (
       ${id}, ${current.stock_number}, ${type},
       ${current.quantity}, ${newQty},
-      ${current.physical_quantity ?? null}, ${newPhysical},
+      ${current.quantity}, ${newPhysical},
       ${type === 'add' ? amount : type === 'subtract' ? -amount : type === 'set_system' ? newQty - current.quantity : null},
       ${opts?.notes ?? null}, ${opts?.changed_by ?? null}
     )
@@ -612,22 +584,29 @@ export async function getItemHistory(stockItemId: string): Promise<HistoryEntry[
   }));
 }
 
-export async function bulkPhysicalCount(
-  items: { id: string; physical_quantity: number }[],
+/**
+ * Set the stock count on many items at once — the back end for entering a
+ * stocktake from a list. Was `bulkPhysicalCount`, which wrote a second,
+ * separate figure; there is only one count now, so it writes that.
+ */
+export async function bulkSetQuantity(
+  items: { id: string; quantity: number }[],
   changedBy?: string
 ): Promise<{ updated: number; errors: string[] }> {
   let updated = 0;
   const errors: string[] = [];
-  for (const { id, physical_quantity } of items) {
+  for (const { id, quantity } of items) {
     try {
       const current = await getStockItem(id);
       if (!current) { errors.push(`${id}: not found`); continue; }
       await sql`
-        UPDATE stock_items SET physical_quantity = ${physical_quantity}, updated_at = NOW() WHERE id = ${id}
+        UPDATE stock_items
+        SET quantity = ${quantity}, physical_quantity = ${quantity}, updated_at = NOW()
+        WHERE id = ${id}
       `;
       await sql`
-        INSERT INTO stock_history (stock_item_id, stock_number, change_type, quantity_before, quantity_after, physical_before, physical_after, notes, changed_by)
-        VALUES (${id}, ${current.stock_number}, 'count', ${current.quantity}, ${current.quantity}, ${current.physical_quantity ?? null}, ${physical_quantity}, 'Bulk count update', ${changedBy ?? null})
+        INSERT INTO stock_history (stock_item_id, stock_number, change_type, quantity_before, quantity_after, delta, notes, changed_by)
+        VALUES (${id}, ${current.stock_number}, 'count', ${current.quantity}, ${quantity}, ${quantity - current.quantity}, 'Counted', ${changedBy ?? null})
       `;
       updated++;
     } catch (e) {
@@ -657,7 +636,13 @@ export async function transferStockBetweenLocations(
   if (qty > source.quantity) throw new Error(`Only ${source.quantity} unit${source.quantity === 1 ? '' : 's'} available at this location`);
 
   const sourceQtyAfter = source.quantity - qty;
-  const calcStatus = (q: number) => q === 0 ? 'out-of-stock' : q <= 5 ? 'low-stock' : 'in-stock';
+  // Typed, so a status outside the union cannot be written again. It was
+  // 'out-of-stock' here, which is not a StockStatus: STATUS_LABELS had no key
+  // for it, so any location emptied by a transfer rendered a blank badge and
+  // could never be matched by the status filter. 'removed' is what the release
+  // path already writes for a row that has gone to zero.
+  const calcStatus = (q: number): StockStatus =>
+    q === 0 ? 'removed' : q <= 5 ? 'low-stock' : 'in-stock';
 
   const sourceResult = await sql`
     UPDATE stock_items
@@ -713,4 +698,115 @@ export async function transferStockBetweenLocations(
   `;
 
   return { source: mapRow(sourceResult.rows[0]), target: targetItem };
+}
+
+// ------------------------------------------------- stocktake consolidation
+
+/**
+ * One-time migration from two counts (system + physical) to one.
+ *
+ * After a full stocktake the physical count IS the stock, so it becomes the
+ * only number: `quantity = physical_quantity`, which clears every missing /
+ * excess mismatch at a stroke.
+ *
+ * Anything never physically counted is DELETED — the stocktake is treated as
+ * the complete picture of what is actually on the shelves, so a row the count
+ * never reached is a row for something that is not there.
+ *
+ * That half is irreversible, which is why `previewConsolidation` exists and the
+ * UI will not let it run unseen. Every deletion and every quantity change is
+ * written to `stock_history` first, so the old figures survive the operation
+ * even though the rows do not.
+ */
+
+export interface ConsolidationPreview {
+  total: number;
+  /** Have a physical count — these survive, with quantity set to it. */
+  willKeep: number;
+  /** Of those, how many actually change number. */
+  willChangeQty: number;
+  /** No physical count recorded — these get deleted. */
+  willDelete: number;
+  /** Enough of the condemned rows to recognise a mistake before committing. */
+  deleteSample: { stock_number: string; name: string; quantity: number; location: string | null }[];
+}
+
+export async function previewConsolidation(): Promise<ConsolidationPreview> {
+  const counts = await sql`
+    SELECT
+      COUNT(*)::int AS total,
+      COUNT(*) FILTER (WHERE physical_quantity IS NOT NULL)::int AS will_keep,
+      COUNT(*) FILTER (WHERE physical_quantity IS NULL)::int AS will_delete,
+      COUNT(*) FILTER (WHERE physical_quantity IS NOT NULL
+                         AND physical_quantity <> quantity)::int AS will_change
+    FROM stock_items
+  `;
+  const sample = await sql`
+    SELECT stock_number, name, quantity, location
+    FROM stock_items
+    WHERE physical_quantity IS NULL
+    ORDER BY name ASC
+    LIMIT 50
+  `;
+  const row = counts.rows[0];
+  return {
+    total: Number(row.total ?? 0),
+    willKeep: Number(row.will_keep ?? 0),
+    willChangeQty: Number(row.will_change ?? 0),
+    willDelete: Number(row.will_delete ?? 0),
+    deleteSample: sample.rows.map(r => ({
+      stock_number: String(r.stock_number),
+      name: String(r.name),
+      quantity: Number(r.quantity ?? 0),
+      location: r.location ? String(r.location) : null,
+    })),
+  };
+}
+
+export async function applyConsolidation(
+  changedBy?: string
+): Promise<{ updated: number; deleted: number }> {
+  // History first, for both halves. Once the DELETE runs the only remaining
+  // record of what those rows held is the one written here.
+  await sql`
+    INSERT INTO stock_history (
+      stock_item_id, stock_number, change_type, quantity_before, quantity_after,
+      physical_before, physical_after, delta, notes, changed_by
+    )
+    SELECT id, stock_number, 'count', quantity, physical_quantity,
+           physical_quantity, physical_quantity,
+           physical_quantity - quantity,
+           'Stocktake: physical count became the stock count',
+           ${changedBy ?? null}
+    FROM stock_items
+    WHERE physical_quantity IS NOT NULL AND physical_quantity <> quantity
+  `;
+  await sql`
+    INSERT INTO stock_history (
+      stock_item_id, stock_number, change_type, quantity_before, quantity_after,
+      delta, notes, changed_by
+    )
+    SELECT id, stock_number, 'delete', quantity, 0, -quantity,
+           'Stocktake: removed — no physical count recorded',
+           ${changedBy ?? null}
+    FROM stock_items
+    WHERE physical_quantity IS NULL
+  `;
+
+  // Status is re-derived rather than left as it was: a row whose count drops to
+  // zero should not keep reading "In Stock".
+  const updated = await sql`
+    UPDATE stock_items
+    SET quantity = physical_quantity,
+        status = CASE
+          WHEN physical_quantity = 0 THEN 'removed'
+          WHEN physical_quantity <= 5 THEN 'low-stock'
+          ELSE 'in-stock'
+        END,
+        updated_at = NOW()
+    WHERE physical_quantity IS NOT NULL
+  `;
+  const deleted = await sql`DELETE FROM stock_items WHERE physical_quantity IS NULL`;
+
+  return { updated: updated.rowCount ?? 0, deleted: deleted.rowCount ?? 0 };
 }

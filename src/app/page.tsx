@@ -7,7 +7,6 @@ import { FilterPanel } from '@/components/FilterPanel';
 import { BulkActions } from '@/components/BulkActions';
 import { ImportModal } from '@/components/ImportModal';
 import { QuickAdjust } from '@/components/QuickAdjust';
-import { Celebration } from '@/components/ui/celebration';
 import { TutorialModal } from '@/components/TutorialModal';
 import { CountSheetModal } from '@/components/CountSheetModal';
 import { Button } from '@/components/ui/button';
@@ -15,8 +14,7 @@ import { Input } from '@/components/ui/input';
 import { useToast } from '@/components/ui/toast';
 import type { StockItem, StockFilters } from '@/lib/types';
 import {
-  Plus, Upload, RefreshCw, Search, AlertTriangle,
-  Package, TrendingDown, TrendingUp, Archive, HelpCircle, LogOut, Shield, User, ClipboardList, Pill
+  Plus, Upload, RefreshCw, Search, Package, TrendingDown, Archive, HelpCircle, LogOut, Shield, User, ClipboardList, Pill
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { formatDate, STATUS_LABELS, cn } from '@/lib/utils';
@@ -26,7 +24,6 @@ const EMPTY_FILTERS: StockFilters = {
   date_added_from: '', date_added_to: '',
   date_removed_from: '', date_removed_to: '',
   stored_by: '', released_to: '', received_by: '',
-  mismatch_only: false, mismatch_type: '',
 };
 
 interface SessionUser { userId: string; username: string; email: string; isAdmin: boolean; }
@@ -48,12 +45,11 @@ export default function HomePage() {
   const [tutorialOpen, setTutorialOpen] = useState(false);
   const [countSheetOpen, setCountSheetOpen] = useState(false);
   const [totalCount, setTotalCount] = useState<number | null>(null);
-  const [globalStats, setGlobalStats] = useState<{ total: number; in_stock: number; low_stock: number; mismatches: number; missing: number; excess: number } | null>(null);
+  const [globalStats, setGlobalStats] = useState<{ total: number; in_stock: number; low_stock: number } | null>(null);
   const [categories, setCategories] = useState<string[]>([]);
   const [locations, setLocations] = useState<string[]>([]);
   const [racks, setRacks] = useState<string[]>([]);
   const [splashPhase, setSplashPhase] = useState<'show' | 'fade' | 'done'>('show');
-  const [celebrating, setCelebrating] = useState(false);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const initDB = useCallback(async () => {
@@ -138,9 +134,6 @@ export default function HomePage() {
     total: items.length,
     inStock: globalStats?.in_stock ?? items.filter((i) => i.status === 'in-stock').length,
     lowStock: globalStats?.low_stock ?? items.filter((i) => i.status === 'low-stock').length,
-    mismatches: globalStats?.mismatches ?? items.filter((i) => i.quantity_mismatch).length,
-    missing: globalStats?.missing ?? items.filter((i) => i.mismatch_type === 'missing').length,
-    excess: globalStats?.excess ?? items.filter((i) => i.mismatch_type === 'excess').length,
   };
 
   const setStatFilter = (patch: Partial<StockFilters>) =>
@@ -156,8 +149,6 @@ export default function HomePage() {
       'Location': r.location ?? '',
       'Rack Number': r.rack_number ?? '',
       'Quantity': r.quantity,
-      'Physical Count': r.physical_quantity ?? '',
-      'Mismatch': r.quantity_mismatch ? 'YES' : 'NO',
       'Status': STATUS_LABELS[r.status],
       'Date Added': formatDate(r.date_added),
       'Date Removed': formatDate(r.date_removed),
@@ -300,13 +291,11 @@ export default function HomePage() {
         {(() => {
           const statCards = [
             { label: 'All Items', value: totalCount ?? stats.total, icon: Package, color: 'text-gray-400', onClick: () => setFilters(EMPTY_FILTERS), active: !isFiltered },
-            { label: 'In Stock', value: stats.inStock, icon: Package, color: 'text-emerald-400', onClick: () => setStatFilter({ status: 'in-stock' }), active: filters.status === 'in-stock' && !filters.mismatch_only && !filters.mismatch_type },
-            { label: 'Low Stock', value: stats.lowStock, icon: TrendingDown, color: 'text-amber-400', onClick: () => setStatFilter({ status: 'low-stock' }), active: filters.status === 'low-stock' && !filters.mismatch_type },
-            { label: 'Missing', value: stats.missing, icon: AlertTriangle, color: 'text-red-400', onClick: () => setStatFilter({ mismatch_type: 'missing' }), active: filters.mismatch_type === 'missing' },
-            { label: 'Excess', value: stats.excess, icon: TrendingUp, color: 'text-teal-400', onClick: () => setStatFilter({ mismatch_type: 'excess' }), active: filters.mismatch_type === 'excess' },
+            { label: 'In Stock', value: stats.inStock, icon: Package, color: 'text-emerald-400', onClick: () => setStatFilter({ status: 'in-stock' }), active: filters.status === 'in-stock' },
+            { label: 'Low Stock', value: stats.lowStock, icon: TrendingDown, color: 'text-amber-400', onClick: () => setStatFilter({ status: 'low-stock' }), active: filters.status === 'low-stock' },
           ];
           return (
-          <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+          <div className="grid grid-cols-3 gap-3">
             {statCards.map(({ label, value, icon: Icon, color, onClick, active }, i) => (
               <button
                 type="button"
@@ -386,8 +375,7 @@ export default function HomePage() {
         locations={locations}
       />
 
-      <QuickAdjust item={quickItem} onClose={() => setQuickItem(null)} onSaved={refresh} onMismatchResolved={() => setCelebrating(true)} locations={locations} />
-      {celebrating && <Celebration onDone={() => setCelebrating(false)} />}
+      <QuickAdjust item={quickItem} onClose={() => setQuickItem(null)} onSaved={refresh} locations={locations} />
 
       <ImportModal
         open={importOpen}

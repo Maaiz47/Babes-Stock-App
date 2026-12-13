@@ -26,13 +26,13 @@ const MODES: { value: ImportMode; label: string; icon: React.ReactNode; hint: st
     value: 'count',
     label: 'Stock Count',
     icon: <ClipboardList size={20} />,
-    hint: 'Updates physical count. Flags mismatches vs system quantity. System quantity is preserved for existing items.',
+    hint: 'Sets the stock count from a completed count sheet. Matches on stock number and location.',
   },
   {
     value: 'release',
     label: 'Stock Release',
     icon: <PackageOpen size={20} />,
-    hint: 'Records who stock was released to and received by. Updates system quantity for existing items.',
+    hint: 'Records who stock was released to and received by, and updates the count.',
   },
   {
     value: 'general',
@@ -127,13 +127,15 @@ export function ImportModal({ open, onClose, onImported }: Props) {
 
     setHeaders(hdrs);
     setRows(data);
-    setMappings(hdrs.map((h) => ({ csvColumn: h, dbField: autoMap(h, mode) })));
+    setMappings(hdrs.map((h) => ({ csvColumn: h, dbField: autoMap(h) })));
     setStep('map');
   };
 
-  const autoMap = (header: string, m: ImportMode): keyof StockItemInput | '' => {
+  const autoMap = (header: string): keyof StockItemInput | '' => {
     const h = header.toLowerCase().replace(/[\s_-]+/g, '_');
-    const qtyField: keyof StockItemInput = m === 'count' ? 'physical_quantity' : 'quantity';
+    // One count now, so every quantity-ish header lands on the same field —
+    // including a sheet's "Physical Qty" column, which IS the stock figure.
+    const qtyField: keyof StockItemInput = 'quantity';
     const map: Record<string, keyof StockItemInput> = {
       stock_number: 'stock_number', stock_no: 'stock_number', sku: 'stock_number', id: 'stock_number',
       name: 'name', item: 'name', product: 'name', title: 'name',
@@ -142,7 +144,7 @@ export function ImportModal({ open, onClose, onImported }: Props) {
       rack: 'rack_number', rack_number: 'rack_number',
       location: 'location', warehouse: 'location',
       quantity: qtyField, qty: qtyField, count: qtyField, stock: qtyField,
-      physical_quantity: 'physical_quantity', physical_count: 'physical_quantity', actual_qty: 'physical_quantity',
+      physical_quantity: qtyField, physical_count: qtyField, physical_qty: qtyField, actual_qty: qtyField,
       system_quantity: 'quantity', system_qty: 'quantity', system_stock: 'quantity',
       status: 'status',
       date_added: 'date_added', added: 'date_added', date: 'date_added',
@@ -175,7 +177,7 @@ export function ImportModal({ open, onClose, onImported }: Props) {
       for (const m of mappings) {
         if (!m.dbField) continue;
         const val = String(row[m.csvColumn] ?? '').trim();
-        if (m.dbField === 'quantity' || m.dbField === 'physical_quantity') {
+        if (m.dbField === 'quantity') {
           (item as Record<string, unknown>)[m.dbField] = parseNumericField(val) || null;
         } else {
           (item as Record<string, unknown>)[m.dbField] = val || null;
@@ -197,7 +199,6 @@ export function ImportModal({ open, onClose, onImported }: Props) {
         location: (item.location as string | null | undefined) ?? null,
         rack_number: item.rack_number ?? undefined,
         quantity: Number(item.quantity ?? 0),
-        physical_quantity: item.physical_quantity != null ? Number(item.physical_quantity) : null,
         status: normaliseStatus(item.status as string | undefined),
         date_added: item.date_added || today,
         date_removed: item.date_removed ?? null,

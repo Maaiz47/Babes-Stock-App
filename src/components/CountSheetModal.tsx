@@ -41,16 +41,16 @@ export function CountSheetModal({ open, onClose, items, locations, racks, catego
       'Category': i.category ?? '',
       'Location': i.location ?? '',
       'Rack Number': i.rack_number ?? '',
-      'System Quantity': i.quantity,
-      'Physical Count': '',
+      'Current Count': i.quantity,
+      'Counted': '',
       'Notes': i.notes ?? '',
     }));
 
   const exportXLSX = () => {
     const rows = buildRows();
     const ws = XLSX.utils.json_to_sheet(rows);
-    // Style the Physical Count column header to draw attention
-    ws['H1'] = { v: 'Physical Count', t: 's' };
+    // Draw attention to the column she fills in on-site
+    ws['H1'] = { v: 'Counted', t: 's' };
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Count Sheet');
     XLSX.writeFile(wb, `count-sheet-${new Date().toISOString().split('T')[0]}.xlsx`);
@@ -81,7 +81,7 @@ export function CountSheetModal({ open, onClose, items, locations, racks, catego
         <div className="flex items-start gap-3 rounded-xl bg-blue-500/8 border border-blue-500/20 px-4 py-3">
           <ClipboardList size={16} className="text-blue-400 shrink-0 mt-0.5" />
           <p className="text-xs text-blue-300">
-            Export a count sheet to take to the warehouse. Fill in the <strong>Physical Count</strong> column on-site, then import it back using <strong>Import → Stock Count</strong> to record the counts.
+            Export a count sheet to take to the warehouse. Fill in the <strong>Counted</strong> column on-site, then import it back using <strong>Import → Stock Count</strong> to set the counts.
           </p>
         </div>
 
