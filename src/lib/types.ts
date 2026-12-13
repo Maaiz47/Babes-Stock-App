@@ -18,6 +18,8 @@ export interface StockItem {
   received_by?: string | null;
   stored_by?: string | null;
   notes?: string | null;
+  /** Set when the item is put away. null means it is on the active list. */
+  archived_at?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -52,11 +54,13 @@ export interface StockFilters {
   stored_by: string;
   released_to: string;
   received_by: string;
+  /** true shows ONLY the archive; false (the default) hides it entirely. */
+  archived: boolean;
 }
 
 export interface BulkActionPayload {
   ids: string[];
-  action: 'delete' | 'update_status';
+  action: 'delete' | 'update_status' | 'archive' | 'restore';
   data?: {
     status?: StockStatus;
   };

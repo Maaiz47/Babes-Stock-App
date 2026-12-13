@@ -122,6 +122,7 @@ const steps: Step[] = [
         {[
           { label: 'Set Status', desc: 'Update the status of all selected items at once.' },
           { label: 'Enter Counts', desc: 'Opens a per-item list with +/− steppers, each starting at its current count. Good for counting a whole location in one go.' },
+          { label: 'Archive', desc: 'Puts items away without deleting them — they leave the list but keep their quantity, location and history. Open Archived from the stat cards to restore them.' },
           { label: 'Export', desc: 'Downloads selected items to an Excel file.' },
           { label: 'Delete', desc: 'Permanently removes all selected items.' },
         ].map(({ label, desc }) => (

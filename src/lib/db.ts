@@ -59,6 +59,11 @@ export async function initDB() {
   await sql`ALTER TABLE stock_items ADD COLUMN IF NOT EXISTS location TEXT`;
   // Allow same stock number in different locations
   await sql`ALTER TABLE stock_items DROP CONSTRAINT IF EXISTS stock_items_stock_number_key`;
+  // Archive rather than delete. NULL means active; a timestamp means put away
+  // but recoverable, which is the whole point — an item missed by a stocktake
+  // is usually gone, but "usually" is not good enough to destroy the record.
+  await sql`ALTER TABLE stock_items ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_stock_archived ON stock_items(archived_at)`;
 
   // Auth tables
   await sql`
@@ -129,6 +134,7 @@ function mapRow(row: Record<string, unknown>): StockItem {
     received_by: row.received_by ? String(row.received_by) : null,
     stored_by: row.stored_by ? String(row.stored_by) : null,
     notes: row.notes ? String(row.notes) : null,
+    archived_at: row.archived_at ? String(row.archived_at) : null,
     created_at: String(row.created_at),
     updated_at: String(row.updated_at),
   };
@@ -202,6 +208,10 @@ export async function getStockItems(filters: Partial<StockFilters> = {}): Promis
     idx++;
   }
 
+  // Archived items are out of sight by default — the list is what is on the
+  // shelves. `archived: true` shows only the archive, so restoring is possible.
+  conditions.push(filters.archived ? 'archived_at IS NOT NULL' : 'archived_at IS NULL');
+
   const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
   const query = `SELECT *, SUM(quantity) OVER (PARTITION BY stock_number) AS location_total FROM stock_items ${where} ORDER BY created_at DESC`;
 
@@ -210,19 +220,21 @@ export async function getStockItems(filters: Partial<StockFilters> = {}): Promis
 }
 
 export async function getTotalCount(): Promise<number> {
-  const result = await sql`SELECT COUNT(*)::int AS count FROM stock_items`;
+  const result = await sql`SELECT COUNT(*)::int AS count FROM stock_items WHERE archived_at IS NULL`;
   return result.rows[0].count as number;
 }
 
-export async function getStats(): Promise<{ total: number; in_stock: number; low_stock: number }> {
+export async function getStats(): Promise<{ total: number; in_stock: number; low_stock: number; archived: number }> {
   const result = await sql`
     SELECT
       COUNT(*)::int AS total,
       COUNT(*) FILTER (WHERE status = 'in-stock')::int AS in_stock,
-      COUNT(*) FILTER (WHERE status = 'low-stock')::int AS low_stock
+      COUNT(*) FILTER (WHERE status = 'low-stock')::int AS low_stock,
+      (SELECT COUNT(*)::int FROM stock_items WHERE archived_at IS NOT NULL) AS archived
     FROM stock_items
+    WHERE archived_at IS NULL
   `;
-  return result.rows[0] as { total: number; in_stock: number; low_stock: number };
+  return result.rows[0] as { total: number; in_stock: number; low_stock: number; archived: number };
 }
 
 export async function getStockItem(id: string): Promise<StockItem | null> {
@@ -323,6 +335,10 @@ export async function bulkAction(payload: BulkActionPayload, changedBy?: string)
     }
     const result = await sql.query(`DELETE FROM stock_items WHERE id IN (${placeholders})`, payload.ids);
     return { affected: result.rowCount ?? 0 };
+  }
+
+  if (payload.action === 'archive' || payload.action === 'restore') {
+    return setArchived(payload.ids, payload.action === 'archive', changedBy);
   }
 
   if (payload.action === 'update_status' && payload.data?.status) {
@@ -618,7 +634,7 @@ export async function bulkSetQuantity(
 
 export async function getDistinctValues(field: 'category' | 'location' | 'rack_number' | 'stored_by' | 'released_to' | 'received_by'): Promise<string[]> {
   const result = await sql.query(
-    `SELECT DISTINCT ${field} FROM stock_items WHERE ${field} IS NOT NULL AND ${field} != '' ORDER BY ${field}`,
+    `SELECT DISTINCT ${field} FROM stock_items WHERE archived_at IS NULL AND ${field} IS NOT NULL AND ${field} != '' ORDER BY ${field}`,
     []
   );
   return result.rows.map((r) => String(r[field]));
@@ -709,14 +725,14 @@ export async function transferStockBetweenLocations(
  * only number: `quantity = physical_quantity`, which clears every missing /
  * excess mismatch at a stroke.
  *
- * Anything never physically counted is DELETED — the stocktake is treated as
- * the complete picture of what is actually on the shelves, so a row the count
- * never reached is a row for something that is not there.
+ * Anything never physically counted is ARCHIVED — the stocktake is treated as
+ * the picture of what is actually on the shelves, so a row the count never
+ * reached is put away rather than listed.
  *
- * That half is irreversible, which is why `previewConsolidation` exists and the
- * UI will not let it run unseen. Every deletion and every quantity change is
- * written to `stock_history` first, so the old figures survive the operation
- * even though the rows do not.
+ * Archived, not deleted, on purpose: a row the count missed is usually gone,
+ * but "usually" is not good enough to destroy a record. An archived item keeps
+ * its quantity, its location and its whole history, and comes back untouched
+ * if the count simply never reached that shelf.
  */
 
 export interface ConsolidationPreview {
@@ -725,10 +741,10 @@ export interface ConsolidationPreview {
   willKeep: number;
   /** Of those, how many actually change number. */
   willChangeQty: number;
-  /** No physical count recorded — these get deleted. */
-  willDelete: number;
-  /** Enough of the condemned rows to recognise a mistake before committing. */
-  deleteSample: { stock_number: string; name: string; quantity: number; location: string | null }[];
+  /** No physical count recorded — these get archived. */
+  willArchive: number;
+  /** Enough of them to recognise a mistake before committing. */
+  archiveSample: { stock_number: string; name: string; quantity: number; location: string | null }[];
 }
 
 export async function previewConsolidation(): Promise<ConsolidationPreview> {
@@ -736,15 +752,16 @@ export async function previewConsolidation(): Promise<ConsolidationPreview> {
     SELECT
       COUNT(*)::int AS total,
       COUNT(*) FILTER (WHERE physical_quantity IS NOT NULL)::int AS will_keep,
-      COUNT(*) FILTER (WHERE physical_quantity IS NULL)::int AS will_delete,
+      COUNT(*) FILTER (WHERE physical_quantity IS NULL)::int AS will_archive,
       COUNT(*) FILTER (WHERE physical_quantity IS NOT NULL
                          AND physical_quantity <> quantity)::int AS will_change
     FROM stock_items
+    WHERE archived_at IS NULL
   `;
   const sample = await sql`
     SELECT stock_number, name, quantity, location
     FROM stock_items
-    WHERE physical_quantity IS NULL
+    WHERE physical_quantity IS NULL AND archived_at IS NULL
     ORDER BY name ASC
     LIMIT 50
   `;
@@ -753,8 +770,8 @@ export async function previewConsolidation(): Promise<ConsolidationPreview> {
     total: Number(row.total ?? 0),
     willKeep: Number(row.will_keep ?? 0),
     willChangeQty: Number(row.will_change ?? 0),
-    willDelete: Number(row.will_delete ?? 0),
-    deleteSample: sample.rows.map(r => ({
+    willArchive: Number(row.will_archive ?? 0),
+    archiveSample: sample.rows.map(r => ({
       stock_number: String(r.stock_number),
       name: String(r.name),
       quantity: Number(r.quantity ?? 0),
@@ -765,9 +782,8 @@ export async function previewConsolidation(): Promise<ConsolidationPreview> {
 
 export async function applyConsolidation(
   changedBy?: string
-): Promise<{ updated: number; deleted: number }> {
-  // History first, for both halves. Once the DELETE runs the only remaining
-  // record of what those rows held is the one written here.
+): Promise<{ updated: number; archived: number }> {
+  // History for both halves, so either is auditable afterwards.
   await sql`
     INSERT INTO stock_history (
       stock_item_id, stock_number, change_type, quantity_before, quantity_after,
@@ -780,17 +796,18 @@ export async function applyConsolidation(
            ${changedBy ?? null}
     FROM stock_items
     WHERE physical_quantity IS NOT NULL AND physical_quantity <> quantity
+      AND archived_at IS NULL
   `;
   await sql`
     INSERT INTO stock_history (
       stock_item_id, stock_number, change_type, quantity_before, quantity_after,
       delta, notes, changed_by
     )
-    SELECT id, stock_number, 'delete', quantity, 0, -quantity,
-           'Stocktake: removed — no physical count recorded',
+    SELECT id, stock_number, 'archive', quantity, quantity, 0,
+           'Stocktake: archived — no physical count recorded',
            ${changedBy ?? null}
     FROM stock_items
-    WHERE physical_quantity IS NULL
+    WHERE physical_quantity IS NULL AND archived_at IS NULL
   `;
 
   // Status is re-derived rather than left as it was: a row whose count drops to
@@ -804,9 +821,50 @@ export async function applyConsolidation(
           ELSE 'in-stock'
         END,
         updated_at = NOW()
-    WHERE physical_quantity IS NOT NULL
+    WHERE physical_quantity IS NOT NULL AND archived_at IS NULL
   `;
-  const deleted = await sql`DELETE FROM stock_items WHERE physical_quantity IS NULL`;
+  const archived = await sql`
+    UPDATE stock_items SET archived_at = NOW(), updated_at = NOW()
+    WHERE physical_quantity IS NULL AND archived_at IS NULL
+  `;
 
-  return { updated: updated.rowCount ?? 0, deleted: deleted.rowCount ?? 0 };
+  return { updated: updated.rowCount ?? 0, archived: archived.rowCount ?? 0 };
+}
+
+/**
+ * Put items away, or bring them back. The reversible counterpart to deleting:
+ * an archived row keeps everything it had and simply stops being listed.
+ */
+export async function setArchived(
+  ids: string[],
+  archived: boolean,
+  changedBy?: string
+): Promise<{ affected: number }> {
+  if (ids.length === 0) return { affected: 0 };
+  const placeholders = ids.map((_, i) => `$${i + 1}`).join(', ');
+  const rows = await sql.query(
+    `SELECT id, stock_number, quantity FROM stock_items WHERE id IN (${placeholders})`,
+    ids
+  );
+  // Restoring also marks the item as accounted for. Without this a restored
+  // row still has physical_quantity NULL, so the next stocktake would archive
+  // it straight back again and silently undo the restore — which is exactly
+  // what the verification run caught.
+  const result = await sql.query(
+    archived
+      ? `UPDATE stock_items SET archived_at = NOW(), updated_at = NOW()
+         WHERE id IN (${placeholders})`
+      : `UPDATE stock_items SET archived_at = NULL, physical_quantity = quantity, updated_at = NOW()
+         WHERE id IN (${placeholders})`,
+    ids
+  );
+  for (const r of rows.rows) {
+    await sql`
+      INSERT INTO stock_history (stock_item_id, stock_number, change_type, quantity_before, quantity_after, notes, changed_by)
+      VALUES (${String(r.id)}, ${String(r.stock_number)}, ${archived ? 'archive' : 'restore'},
+              ${Number(r.quantity)}, ${Number(r.quantity)},
+              ${archived ? 'Archived' : 'Restored from archive'}, ${changedBy ?? null})
+    `;
+  }
+  return { affected: result.rowCount ?? 0 };
 }

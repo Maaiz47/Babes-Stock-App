@@ -5,14 +5,16 @@ import { getSession } from '@/lib/session';
 export const dynamic = 'force-dynamic';
 
 /**
- * The one-time move from two stock counts to one.
+ * The move from two stock counts to one.
  *
- * GET previews and writes nothing. POST applies, and deletes every item with no
- * physical count — irreversible, so it is admin-only and requires the caller to
- * echo back the exact number of rows the preview said would be deleted. If the
- * data has shifted since she looked (someone counted another item, an import
- * ran), the number will not match and the call is refused rather than deleting
- * a different set than the one she approved.
+ * GET previews and writes nothing. POST applies: items with a physical count
+ * take it as their stock count, and items without one are archived — put away,
+ * not destroyed, so a shelf the count never reached can be brought straight
+ * back.
+ *
+ * Still admin-only, and still requires the caller to echo back the number the
+ * preview quoted. Archiving is reversible, but silently putting away a few
+ * hundred items she did not expect is not something to shrug at.
  */
 
 export async function GET() {
@@ -36,19 +38,19 @@ export async function POST(req: NextRequest) {
     if (body?.confirm !== true) {
       return NextResponse.json({ error: 'confirm must be true' }, { status: 400 });
     }
-    if (!Number.isInteger(body?.expect_delete)) {
-      return NextResponse.json({ error: 'expect_delete is required' }, { status: 400 });
+    if (!Number.isInteger(body?.expect_archive)) {
+      return NextResponse.json({ error: 'expect_archive is required' }, { status: 400 });
     }
 
     // Re-read rather than trusting the number the client is holding, so the
     // check is against the database as it is right now.
     const preview = await previewConsolidation();
-    if (preview.willDelete !== body.expect_delete) {
+    if (preview.willArchive !== body.expect_archive) {
       return NextResponse.json(
         {
           error:
-            `The data changed since you previewed it — ${preview.willDelete} items would now be ` +
-            `deleted, not ${body.expect_delete}. Nothing was changed. Review it again.`,
+            `The data changed since you previewed it — ${preview.willArchive} items would now be ` +
+            `archived, not ${body.expect_archive}. Nothing was changed. Review it again.`,
           preview,
         },
         { status: 409 }

@@ -1,25 +1,25 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, Loader2, RefreshCw, Check } from 'lucide-react';
+import { AlertTriangle, Archive, Loader2, RefreshCw, Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 
 /**
- * The one-time switch from two stock counts to one.
+ * The switch from two stock counts to one.
  *
- * Half of this deletes rows and cannot be undone, so the component is built
- * around making the person look before they leap: nothing is written until the
- * preview has loaded, the condemned items have been listed, and the exact
- * number of deletions has been typed out by hand.
+ * Items the stocktake never reached are ARCHIVED rather than deleted, so this
+ * is recoverable: the heavy type-the-number ceremony an irreversible delete
+ * deserved would be theatre here. It still previews first and still lists what
+ * is about to be put away — archiving several hundred items unexpectedly is
+ * worth a second look even when nothing is destroyed.
  */
 
 interface Preview {
   total: number;
   willKeep: number;
   willChangeQty: number;
-  willDelete: number;
-  deleteSample: { stock_number: string; name: string; quantity: number; location: string | null }[];
+  willArchive: number;
+  archiveSample: { stock_number: string; name: string; quantity: number; location: string | null }[];
 }
 
 export function ConsolidateStocktake() {
@@ -27,9 +27,8 @@ export function ConsolidateStocktake() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [showList, setShowList] = useState(false);
-  const [typed, setTyped] = useState('');
   const [applying, setApplying] = useState(false);
-  const [done, setDone] = useState<{ updated: number; deleted: number } | null>(null);
+  const [done, setDone] = useState<{ updated: number; archived: number } | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -62,11 +61,11 @@ export function ConsolidateStocktake() {
       const res = await fetch('/api/stock/consolidate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ confirm: true, expect_delete: preview.willDelete }),
+        body: JSON.stringify({ confirm: true, expect_archive: preview.willArchive }),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? 'That did not go through');
-      setDone({ updated: json.updated, deleted: json.deleted });
+      setDone({ updated: json.updated, archived: json.archived });
       setPreview(null);
     } catch (e) {
       setError(String(e instanceof Error ? e.message : e));
@@ -83,12 +82,13 @@ export function ConsolidateStocktake() {
           <Check size={15} /> Stocktake applied
         </h2>
         <p className="mt-2 text-xs text-gray-300">
-          <strong className="font-mono">{done.updated}</strong> items now use the physical count as
-          their stock count. <strong className="font-mono">{done.deleted}</strong> items with no
-          physical count were removed.
+          <strong className="font-mono">{done.updated}</strong> items now use the counted figure as
+          their stock count. <strong className="font-mono">{done.archived}</strong> items the count
+          never reached were archived.
         </p>
         <p className="mt-1.5 text-[11px] text-gray-500">
-          Every change, including the old figure of each deleted item, is in the change history.
+          Nothing was deleted. The archived items are on the stock screen under{' '}
+          <strong className="text-gray-400">Archived</strong>, and can be restored at any time.
         </p>
       </section>
     );
@@ -102,9 +102,9 @@ export function ConsolidateStocktake() {
             <AlertTriangle size={15} /> Apply stocktake — one count only
           </h2>
           <p className="mt-1.5 text-xs leading-relaxed text-gray-400">
-            Makes the physical count the stock count for every item that has one, and{' '}
-            <strong className="text-amber-300">permanently deletes</strong> every item that does
-            not. Run this once, after a full count.
+            Makes the counted figure the stock count for every item that has one, and{' '}
+            <strong className="text-sky-300">archives</strong> every item the count never reached.
+            Archived items are kept in full and can be restored. Run this after a full count.
           </p>
         </div>
         <Button variant="ghost" size="icon" onClick={load} title="Refresh the preview" disabled={loading}>
@@ -129,27 +129,27 @@ export function ConsolidateStocktake() {
           <div className="mt-3 grid grid-cols-3 gap-2">
             <Stat label="Items now" value={preview.total} tone="neutral" />
             <Stat label="Kept" value={preview.willKeep} tone="good" />
-            <Stat label="Deleted" value={preview.willDelete} tone="bad" />
+            <Stat label="Archived" value={preview.willArchive} tone="warn" />
           </div>
           <p className="mt-2 text-[11px] text-gray-500">
             Of the {preview.willKeep} kept, {preview.willChangeQty} have a stock number that will
             change to match what was counted.
           </p>
 
-          {preview.willDelete > 0 && (
+          {preview.willArchive > 0 && (
             <>
               <button
                 type="button"
                 onClick={() => setShowList((v) => !v)}
                 className="mt-2.5 text-xs text-amber-300 underline decoration-dotted underline-offset-2"
               >
-                {showList ? 'Hide' : 'Show'} what would be deleted
-                {preview.deleteSample.length < preview.willDelete &&
-                  ` (first ${preview.deleteSample.length})`}
+                {showList ? 'Hide' : 'Show'} what would be archived
+                {preview.archiveSample.length < preview.willArchive &&
+                  ` (first ${preview.archiveSample.length})`}
               </button>
               {showList && (
                 <div className="mt-2 max-h-56 overflow-y-auto rounded-lg border border-white/8 bg-black/20">
-                  {preview.deleteSample.map((it) => (
+                  {preview.archiveSample.map((it) => (
                     <div
                       key={it.stock_number + it.name}
                       className="flex items-baseline justify-between gap-3 border-b border-white/5 px-3 py-1.5 text-[11px] last:border-b-0"
@@ -168,31 +168,14 @@ export function ConsolidateStocktake() {
             </>
           )}
 
-          <div className="mt-4 border-t border-white/8 pt-3">
-            <label htmlFor="confirm-count" className="block text-xs text-gray-400">
-              This cannot be undone. Type{' '}
-              <strong className="font-mono text-amber-300">{preview.willDelete}</strong> to confirm
-              you want that many items deleted.
-            </label>
-            <div className="mt-2 flex gap-2">
-              <Input
-                id="confirm-count"
-                inputMode="numeric"
-                value={typed}
-                onChange={(e) => setTyped(e.target.value)}
-                placeholder={String(preview.willDelete)}
-                style={{ fontSize: '16px' }}
-                className="max-w-[140px]"
-              />
-              <Button
-                variant="destructive"
-                disabled={applying || typed.trim() !== String(preview.willDelete)}
-                onClick={apply}
-              >
-                {applying ? <Loader2 size={14} className="animate-spin" /> : <AlertTriangle size={14} />}
-                {applying ? 'Applying…' : 'Apply stocktake'}
-              </Button>
-            </div>
+          <div className="mt-4 flex items-center justify-between gap-3 border-t border-white/8 pt-3">
+            <p className="text-[11px] text-gray-500">
+              Reversible — archived items keep everything and can be restored.
+            </p>
+            <Button disabled={applying} onClick={apply}>
+              {applying ? <Loader2 size={14} className="animate-spin" /> : <Archive size={14} />}
+              {applying ? 'Applying…' : 'Apply stocktake'}
+            </Button>
           </div>
         </>
       )}
@@ -200,14 +183,14 @@ export function ConsolidateStocktake() {
   );
 }
 
-function Stat({ label, value, tone }: { label: string; value: number; tone: 'neutral' | 'good' | 'bad' }) {
+function Stat({ label, value, tone }: { label: string; value: number; tone: 'neutral' | 'good' | 'warn' }) {
   return (
     <div className="rounded-lg border border-white/8 bg-white/[0.03] px-3 py-2">
       <p className="text-[10px] uppercase tracking-wide text-gray-500">{label}</p>
       <p
         className={
           'mt-0.5 font-mono text-xl font-bold tabular-nums ' +
-          (tone === 'bad' ? 'text-red-400' : tone === 'good' ? 'text-emerald-400' : 'text-white')
+          (tone === 'warn' ? 'text-sky-400' : tone === 'good' ? 'text-emerald-400' : 'text-white')
         }
       >
         {value}

@@ -6,7 +6,7 @@ import { Dialog } from './ui/dialog';
 import { useToast } from './ui/toast';
 import { BulkCountModal } from './BulkCountModal';
 import type { StockStatus } from '@/lib/types';
-import { Trash2, Tag, Hash, Download } from 'lucide-react';
+import { Trash2, Tag, Hash, Download, Archive } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import type { StockItem } from '@/lib/types';
 import { formatDate, STATUS_LABELS } from '@/lib/utils';
@@ -16,9 +16,11 @@ interface Props {
   allItems: StockItem[];
   onDone: () => void;
   onClearSelection: () => void;
+  /** Viewing the archive, so the button offers the way back out of it. */
+  showingArchived?: boolean;
 }
 
-export function BulkActions({ selectedIds, allItems, onDone, onClearSelection }: Props) {
+export function BulkActions({ selectedIds, allItems, onDone, onClearSelection, showingArchived = false }: Props) {
   const { success, error: toastError } = useToast();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [statusDialog, setStatusDialog] = useState(false);
@@ -85,6 +87,19 @@ export function BulkActions({ selectedIds, allItems, onDone, onClearSelection }:
           </Button>
           <Button variant="outline" size="sm" onClick={() => setCountOpen(true)} disabled={loading}>
             <Hash size={13} /> Enter Counts
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => doAction(showingArchived ? 'restore' : 'archive')}
+            disabled={loading}
+            title={
+              showingArchived
+                ? 'Put these back on the active list'
+                : 'Put these away. Nothing is lost — they can be restored.'
+            }
+          >
+            <Archive size={13} /> {showingArchived ? 'Restore' : 'Archive'}
           </Button>
           <Button variant="outline" size="sm" onClick={exportSelected} disabled={loading}>
             <Download size={13} /> Export

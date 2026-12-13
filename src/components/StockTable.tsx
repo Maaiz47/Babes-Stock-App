@@ -16,6 +16,8 @@ type SortDir = 'asc' | 'desc';
 
 interface Props {
   items: StockItem[];
+  /** Viewing the archive — rows are styled as put-away rather than active. */
+  archived?: boolean;
   loading: boolean;
   selectedIds: string[];
   onSelectChange: (ids: string[]) => void;
@@ -25,7 +27,7 @@ interface Props {
   onRefresh: () => void;
 }
 
-export function StockTable({ items, loading, selectedIds, onSelectChange, onEdit, onDuplicate, onQuickAdjust, onRefresh }: Props) {
+export function StockTable({ items, loading, archived = false, selectedIds, onSelectChange, onEdit, onDuplicate, onQuickAdjust, onRefresh }: Props) {
   const { success, error: toastError } = useToast();
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -112,7 +114,7 @@ export function StockTable({ items, loading, selectedIds, onSelectChange, onEdit
     return (
       <div className="flex flex-col items-center justify-center py-24 gap-3">
         <Package size={40} className="text-gray-700" />
-        <p className="text-gray-500 text-sm">No items found</p>
+        <p className="text-gray-500 text-sm">{archived ? 'Nothing in the archive' : 'No items found'}</p>
       </div>
     );
   }
@@ -178,7 +180,8 @@ export function StockTable({ items, loading, selectedIds, onSelectChange, onEdit
                   }}
                   className={cn(
                     'group cursor-pointer transition-colors active:bg-white/8',
-                    selected ? 'bg-violet-500/8' : 'hover:bg-white/3'
+                    selected ? 'bg-violet-500/8' : 'hover:bg-white/3',
+                    archived && 'opacity-60'
                   )}
                 >
                   <td className="px-3 py-3" onClick={(e) => toggleItem(e, item.id)}>

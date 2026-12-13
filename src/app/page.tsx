@@ -24,6 +24,7 @@ const EMPTY_FILTERS: StockFilters = {
   date_added_from: '', date_added_to: '',
   date_removed_from: '', date_removed_to: '',
   stored_by: '', released_to: '', received_by: '',
+  archived: false,
 };
 
 interface SessionUser { userId: string; username: string; email: string; isAdmin: boolean; }
@@ -45,7 +46,7 @@ export default function HomePage() {
   const [tutorialOpen, setTutorialOpen] = useState(false);
   const [countSheetOpen, setCountSheetOpen] = useState(false);
   const [totalCount, setTotalCount] = useState<number | null>(null);
-  const [globalStats, setGlobalStats] = useState<{ total: number; in_stock: number; low_stock: number } | null>(null);
+  const [globalStats, setGlobalStats] = useState<{ total: number; in_stock: number; low_stock: number; archived: number } | null>(null);
   const [categories, setCategories] = useState<string[]>([]);
   const [locations, setLocations] = useState<string[]>([]);
   const [racks, setRacks] = useState<string[]>([]);
@@ -134,6 +135,7 @@ export default function HomePage() {
     total: items.length,
     inStock: globalStats?.in_stock ?? items.filter((i) => i.status === 'in-stock').length,
     lowStock: globalStats?.low_stock ?? items.filter((i) => i.status === 'low-stock').length,
+    archived: globalStats?.archived ?? 0,
   };
 
   const setStatFilter = (patch: Partial<StockFilters>) =>
@@ -293,9 +295,14 @@ export default function HomePage() {
             { label: 'All Items', value: totalCount ?? stats.total, icon: Package, color: 'text-gray-400', onClick: () => setFilters(EMPTY_FILTERS), active: !isFiltered },
             { label: 'In Stock', value: stats.inStock, icon: Package, color: 'text-emerald-400', onClick: () => setStatFilter({ status: 'in-stock' }), active: filters.status === 'in-stock' },
             { label: 'Low Stock', value: stats.lowStock, icon: TrendingDown, color: 'text-amber-400', onClick: () => setStatFilter({ status: 'low-stock' }), active: filters.status === 'low-stock' },
+            // Only offered once something is in there — an always-present
+            // "Archived 0" is a card that can never do anything.
+            ...(stats.archived > 0
+              ? [{ label: 'Archived', value: stats.archived, icon: Archive, color: 'text-sky-400', onClick: () => setStatFilter({ archived: true }), active: filters.archived }]
+              : []),
           ];
           return (
-          <div className="grid grid-cols-3 gap-3">
+          <div className={cn('grid gap-3', stats.archived > 0 ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3')}>
             {statCards.map(({ label, value, icon: Icon, color, onClick, active }, i) => (
               <button
                 type="button"
@@ -333,6 +340,18 @@ export default function HomePage() {
           )}
         </div>
 
+        {filters.archived && (
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-sky-500/25 bg-sky-500/[0.06] px-4 py-3">
+            <p className="text-xs text-sky-200">
+              <strong>Viewing the archive.</strong> These items are put away, not deleted — select
+              any of them and press Restore to bring them back.
+            </p>
+            <Button variant="outline" size="sm" onClick={() => setFilters(EMPTY_FILTERS)}>
+              Back to stock
+            </Button>
+          </div>
+        )}
+
         <FilterPanel
           filters={filters}
           onChange={setFilters}
@@ -345,6 +364,7 @@ export default function HomePage() {
         <BulkActions
           selectedIds={selectedIds}
           allItems={items}
+          showingArchived={filters.archived}
           onDone={refresh}
           onClearSelection={() => setSelectedIds([])}
         />
@@ -353,6 +373,7 @@ export default function HomePage() {
         <StockTable
           items={items}
           loading={loading}
+          archived={filters.archived}
           selectedIds={selectedIds}
           onSelectChange={setSelectedIds}
           onEdit={(item) => { setEditItem(item); setTemplateItem(null); setFormOpen(true); }}

@@ -14,6 +14,7 @@ const EMPTY: StockFilters = {
   date_added_from: '', date_added_to: '',
   date_removed_from: '', date_removed_to: '',
   stored_by: '', released_to: '', received_by: '',
+  archived: false,
 };
 
 interface Props {
@@ -27,8 +28,10 @@ interface Props {
 export function FilterPanel({ filters, onChange, categories, locations, racks }: Props) {
   const [open, setOpen] = useState(false);
 
+  // `archived` is a view, not a filter — it has its own banner and stat card,
+  // and counting it here would show "Filters 1" for simply opening the archive.
   const activeCount = Object.entries(filters).filter(([k, v]) => {
-    if (k === 'search') return false;
+    if (k === 'search' || k === 'archived') return false;
     return v !== '' && v !== false;
   }).length;
 
