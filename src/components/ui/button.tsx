@@ -8,13 +8,13 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: 'bg-violet-600 hover:bg-violet-500 text-white focus:ring-violet-500 shadow-sm',
-        destructive: 'bg-red-600 hover:bg-red-500 text-white focus:ring-red-500 shadow-sm',
+        default: 'bg-violet-600 hover:bg-violet-500 text-on-accent focus:ring-violet-500 shadow-sm',
+        destructive: 'bg-red-600 hover:bg-red-500 text-on-accent focus:ring-red-500 shadow-sm',
         outline: 'border border-white/10 bg-white/5 hover:bg-white/10 text-gray-200 focus:ring-white/30',
         ghost: 'hover:bg-white/8 text-gray-300 hover:text-white focus:ring-white/20',
         secondary: 'bg-white/10 hover:bg-white/15 text-gray-200 focus:ring-white/30',
-        success: 'bg-emerald-600 hover:bg-emerald-500 text-white focus:ring-emerald-500 shadow-sm',
-        warning: 'bg-amber-600 hover:bg-amber-500 text-white focus:ring-amber-500 shadow-sm',
+        success: 'bg-emerald-600 hover:bg-emerald-500 text-on-accent focus:ring-emerald-500 shadow-sm',
+        warning: 'bg-amber-600 hover:bg-amber-500 text-on-accent focus:ring-amber-500 shadow-sm',
       },
       size: {
         default: 'h-9 px-4 py-2',

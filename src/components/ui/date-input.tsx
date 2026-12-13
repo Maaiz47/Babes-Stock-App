@@ -22,7 +22,7 @@ export const DateInput = forwardRef<HTMLInputElement, DateInputProps>(
         className={cn(
           'w-full bg-white/5 border border-white/10 rounded-lg pl-9 pr-8 py-2 text-base sm:text-sm text-gray-100',
           'focus:outline-none focus:ring-2 focus:ring-violet-500/50 focus:border-violet-500/50 transition-colors',
-          '[color-scheme:dark] [&::-webkit-calendar-picker-indicator]:opacity-0 [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:w-full [&::-webkit-calendar-picker-indicator]:cursor-pointer',
+          '[&::-webkit-calendar-picker-indicator]:opacity-0 [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:w-full [&::-webkit-calendar-picker-indicator]:cursor-pointer',
           className
         )}
         style={{ fontSize: '16px' }}

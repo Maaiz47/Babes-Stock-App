@@ -140,12 +140,12 @@ function ResetPasswordForm() {
 
 export default function ResetPasswordPage() {
   return (
-    <div className="min-h-screen bg-[#080810] flex items-center justify-center p-4">
+    <div className="min-h-screen bg-canvas flex items-center justify-center p-4">
       <div className="w-full max-w-sm bg-white/4 border border-white/10 rounded-2xl p-8 space-y-6">
         {/* Logo */}
         <div className="text-center space-y-2">
           <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center mx-auto shadow-lg shadow-violet-500/30">
-            <Package size={22} className="text-white" />
+            <Package size={22} className="text-on-accent" />
           </div>
           <h1 className="text-xl font-bold text-white">Babes Stock</h1>
           <p className="text-xs text-gray-500">Set a new password</p>

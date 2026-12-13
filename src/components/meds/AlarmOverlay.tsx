@@ -164,7 +164,7 @@ export function AlarmOverlay({
             disabled={busy}
             onClick={() => onAction(dose, 'taken')}
             className={cn(
-              'flex w-full items-center justify-center gap-3 rounded-2xl bg-emerald-600 px-6 text-xl font-bold tracking-wide text-white',
+              'flex w-full items-center justify-center gap-3 rounded-2xl bg-emerald-600 px-6 text-xl font-bold tracking-wide text-on-accent',
               'shadow-lg shadow-emerald-900/40 transition-all active:scale-[0.98] hover:bg-emerald-500',
               'focus:outline-none focus:ring-2 focus:ring-emerald-400/60',
               busy && 'pointer-events-none opacity-60'

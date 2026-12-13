@@ -505,7 +505,7 @@ export default function MedsPage() {
   // ------------------------------------------------------------------ render
   if (authState === 'loading') {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#080810]">
+      <div className="flex min-h-screen items-center justify-center bg-canvas">
         <Loader2 size={22} className="animate-spin text-gray-600" />
       </div>
     );
@@ -513,7 +513,7 @@ export default function MedsPage() {
 
   if (authState === 'denied') {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#080810] px-5">
+      <div className="flex min-h-screen items-center justify-center bg-canvas px-5">
         <div className="w-full max-w-sm rounded-2xl border border-white/8 bg-white/[0.03] p-6 text-center">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-white/5">
             <Pill size={22} className="text-gray-500" />
@@ -533,8 +533,8 @@ export default function MedsPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#080810]">
-      <header className="safe-t safe-x sticky top-0 z-30 border-b border-white/8 bg-[#080810]/80 backdrop-blur-xl">
+    <div className="min-h-screen bg-canvas">
+      <header className="safe-t safe-x sticky top-0 z-30 border-b border-white/8 bg-canvas/80 backdrop-blur-xl">
         <div className="mx-auto max-w-lg px-4 pt-3 sm:px-6 sm:pt-4">
           <div className="flex items-center gap-3">
             <button
@@ -546,7 +546,7 @@ export default function MedsPage() {
               <ArrowLeft size={16} />
             </button>
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-rose-500 to-pink-600 shadow-lg shadow-rose-500/30">
-              <Pill size={15} className="text-white" />
+              <Pill size={15} className="text-on-accent" />
             </div>
             <div className="min-w-0 flex-1">
               <h1 className="font-semibold leading-tight text-white">Medicines</h1>
@@ -612,7 +612,7 @@ export default function MedsPage() {
         </div>
       </header>
 
-      <main className="safe-x mx-auto max-w-lg space-y-5 px-4 py-5 sm:px-6">
+      <main className="safe-px mx-auto max-w-lg space-y-5 py-5">
         {loadError && (
           <div className="flex items-start gap-2.5 rounded-xl border border-red-500/30 bg-red-500/10 p-3">
             <TriangleAlert size={15} className="mt-0.5 shrink-0 text-red-400" />

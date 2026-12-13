@@ -1,19 +1,96 @@
 @import "tailwindcss";
 
+/* ---------------------------------------------------------------- theming
+   The app was built dark-first with ~590 hardcoded colour classes. Rather
+   than rewrite every one with a `dark:` variant, light mode redefines the
+   colour variables those classes already resolve to.
+
+   Tailwind v4 compiles `text-gray-500` to `color: var(--color-gray-500)` and
+   `bg-white/5` to `color-mix(in oklab, var(--color-white) 5%, transparent)`,
+   so overriding --color-white and the gray ramp under [data-theme="light"]
+   re-skins the whole app with no component edits:
+
+     - --color-white drives every `bg-white/N` overlay, `border-white/N`,
+       `divide-white/N` and `text-white`. Pointing it at a near-black ink
+       turns translucent light overlays into translucent dark ones, and
+       white text into dark text, which is exactly the inversion wanted.
+     - the gray ramp is inverted: 100-300 are used as foreground text and
+       become dark, 400-600 stay mid as muted text, and gray-900 (used as the
+       panel background for modals and sheets) becomes white.
+     - accent hues shift two steps darker, because shades tuned to sit on
+       black (-300/-400) do not have the contrast to sit on white.
+
+   One caveat worth knowing: Tailwind emits a flat hex fallback before the
+   color-mix rule for browsers that lack color-mix support. Those browsers
+   keep the dark overlays in light mode. Everything that supports it (Safari
+   16.4+, which this app already requires for web push) gets the real thing.
+   --------------------------------------------------------------------- */
+
 :root {
-  --background: #080810;
+  --canvas: #080810;
   --foreground: #f1f1f3;
+  --scrollbar: rgb(255 255 255 / 0.1);
+  --scrollbar-hover: rgb(255 255 255 / 0.2);
+  color-scheme: dark;
+}
+
+:root[data-theme="light"] {
+  --canvas: #f4f5f8;
+  --foreground: #11151d;
+  --scrollbar: rgb(15 20 32 / 0.18);
+  --scrollbar-hover: rgb(15 20 32 / 0.3);
+  color-scheme: light;
+
+  /* Drives every white/N overlay and text-white. */
+  --color-white: #0f1420;
+
+  /* The gray ramp, inverted. 100-300 are text; 900 is the panel surface. */
+  --color-gray-100: #0e131c;
+  --color-gray-200: #1a202b;
+  --color-gray-300: #2b323f;
+  --color-gray-400: #4e5765;
+  --color-gray-500: #6a7280;
+  --color-gray-600: #858d9a;
+  --color-gray-700: #a6acb7;
+  --color-gray-800: #d3d7dd;
+  --color-gray-900: #ffffff;
+  --color-gray-950: #f0f1f4;
+
+  /* Accents, two steps darker so they hold up on a light surface. */
+  --color-violet-200: #5b21b6;  --color-violet-300: #6d28d9;
+  --color-violet-400: #7c3aed;  --color-violet-500: #6d28d9;
+  --color-indigo-200: #3730a3;  --color-indigo-300: #4338ca;
+  --color-indigo-400: #4f46e5;  --color-indigo-500: #4338ca;
+  --color-emerald-200: #065f46; --color-emerald-300: #047857;
+  --color-emerald-400: #059669; --color-emerald-500: #047857;
+  --color-amber-200: #92400e;   --color-amber-300: #b45309;
+  --color-amber-400: #c2650a;   --color-amber-500: #b45309;
+  --color-orange-300: #c2410c;  --color-orange-400: #ea580c;
+  --color-red-200: #991b1b;     --color-red-300: #b91c1c;
+  --color-red-400: #dc2626;     --color-red-500: #b91c1c;
+  --color-rose-300: #be123c;    --color-rose-400: #e11d48;
+  --color-sky-200: #075985;     --color-sky-300: #0369a1;
+  --color-sky-400: #0284c7;     --color-sky-500: #0369a1;
+  --color-teal-300: #0f766e;    --color-teal-400: #0d9488;
+  --color-blue-300: #1d4ed8;    --color-blue-400: #2563eb;
 }
 
 @theme inline {
-  --color-background: var(--background);
+  --color-canvas: var(--canvas);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
 
+/* Foreground on a filled accent (primary buttons, gradient tiles, the tick).
+   `text-white` cannot be used for these: light mode redefines --color-white to
+   a near-black ink so that white/N overlays invert, which would put dark text
+   on a violet button. This stays white in both themes, because the surface
+   underneath is coloured either way. */
+.text-on-accent { color: #fff; }
+
 body {
-  background: var(--background);
+  background: var(--canvas);
   color: var(--foreground);
   font-family: var(--font-geist-sans, system-ui, sans-serif);
   -webkit-font-smoothing: antialiased;
@@ -31,11 +108,11 @@ body {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(255,255,255,0.1);
+  background: var(--scrollbar);
   border-radius: 3px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255,255,255,0.2);
+  background: var(--scrollbar-hover);
 }
 
 @keyframes spin {
@@ -114,9 +191,32 @@ body {
 
    safe-t is additive: it sits on the outer element so any inner px-/py- utility
    still applies on top of the inset rather than being replaced by it. */
-.safe-t { padding-top: env(safe-area-inset-top); }
-.safe-b { padding-bottom: env(safe-area-inset-bottom); }
-.safe-x {
-  padding-left: env(safe-area-inset-left);
-  padding-right: env(safe-area-inset-right);
+@layer utilities {
+  /* In @layer utilities so these cannot out-rank Tailwind's own padding
+     utilities. Unlayered CSS beats everything in a layer, which is how
+     `safe-x` silently cancelled the `px-4` sitting beside it on <main> and
+     ran the page content to the screen edge. */
+
+  /* Pure inset. For an element whose own padding lives on a child, such as
+     the sticky headers. */
+  .safe-t { padding-top: env(safe-area-inset-top); }
+  .safe-b { padding-bottom: env(safe-area-inset-bottom); }
+  .safe-x {
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+  }
+
+  /* Inset ADDED to the page gutter, for an element that carries its own
+     horizontal padding. Replaces `safe-x px-4 sm:px-6`, which could not work:
+     one declaration cannot both be the gutter and be added to it. */
+  .safe-px {
+    padding-left: calc(1rem + env(safe-area-inset-left));
+    padding-right: calc(1rem + env(safe-area-inset-right));
+  }
+  @media (min-width: 640px) {
+    .safe-px {
+      padding-left: calc(1.5rem + env(safe-area-inset-left));
+      padding-right: calc(1.5rem + env(safe-area-inset-right));
+    }
+  }
 }

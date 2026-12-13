@@ -10,6 +10,7 @@ import { QuickAdjust } from '@/components/QuickAdjust';
 import { TutorialModal } from '@/components/TutorialModal';
 import { CountSheetModal } from '@/components/CountSheetModal';
 import { Button } from '@/components/ui/button';
+import { ThemeToggle } from '@/components/ThemeToggle';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/components/ui/toast';
 import type { StockItem, StockFilters } from '@/lib/types';
@@ -166,10 +167,10 @@ export default function HomePage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#080810]">
+    <div className="min-h-screen bg-canvas">
       {splashPhase !== 'done' && (
         <div className={cn(
-          'fixed inset-0 z-[100] bg-[#080810] overflow-hidden transition-opacity duration-500',
+          'fixed inset-0 z-[100] bg-canvas overflow-hidden transition-opacity duration-500',
           splashPhase === 'fade' ? 'opacity-0 pointer-events-none' : 'opacity-100'
         )}>
           {([
@@ -211,7 +212,7 @@ export default function HomePage() {
           <div className="absolute inset-x-0 flex justify-center" style={{ top: '35%', transform: 'translateY(-50%)' }}>
             <div className="flex flex-col items-center gap-2" style={{ animation: 'splash-fade-up 0.5s ease-out 0.3s both' }}>
               <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center shadow-2xl shadow-violet-500/40">
-                <Package size={26} className="text-white" />
+                <Package size={26} className="text-on-accent" />
               </div>
               <h1 className="text-2xl font-bold text-white">Babes Stock</h1>
               <p className="text-sm text-gray-500">Inventory Manager</p>
@@ -220,11 +221,11 @@ export default function HomePage() {
         </div>
       )}
       {/* Header */}
-      <header className="safe-t safe-x sticky top-0 z-30 border-b border-white/8 bg-[#080810]/80 backdrop-blur-xl">
+      <header className="safe-t safe-x sticky top-0 z-30 border-b border-white/8 bg-canvas/80 backdrop-blur-xl">
         <div className="max-w-screen-2xl mx-auto px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 shrink-0">
             <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-violet-500/30">
-              <Package size={16} className="text-white" />
+              <Package size={16} className="text-on-accent" />
             </div>
             <div className="hidden xs:block sm:block">
               <h1 className="text-sm font-semibold text-white leading-none">Babes Stock</h1>
@@ -259,6 +260,7 @@ export default function HomePage() {
             <Button variant="ghost" size="icon" onClick={() => router.push('/meds')} title="Medicine Reminders">
               <Pill size={15} className="text-rose-400" />
             </Button>
+            <ThemeToggle />
             <Button variant="ghost" size="icon" onClick={() => setTutorialOpen(true)} title="Help & Tutorial">
               <HelpCircle size={15} />
             </Button>
@@ -288,7 +290,7 @@ export default function HomePage() {
         </div>
       </header>
 
-      <main className="safe-x max-w-screen-2xl mx-auto px-4 sm:px-6 py-4 sm:py-6 space-y-5">
+      <main className="safe-px max-w-screen-2xl mx-auto py-4 sm:py-6 space-y-5">
         {/* Stats row */}
         {(() => {
           const statCards = [
@@ -303,7 +305,7 @@ export default function HomePage() {
           ];
           return (
           <div className={cn('grid gap-3', stats.archived > 0 ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3')}>
-            {statCards.map(({ label, value, icon: Icon, color, onClick, active }, i) => (
+            {statCards.map(({ label, value, icon: Icon, color, onClick, active }) => (
               <button
                 type="button"
                 key={label}
@@ -311,7 +313,6 @@ export default function HomePage() {
                 className={cn(
                   'text-left bg-white/3 border rounded-xl px-4 py-3 transition-colors hover:bg-white/6 active:bg-white/8',
                   active ? 'border-violet-500/40 bg-violet-500/8' : 'border-white/8',
-                  i === statCards.length - 1 && statCards.length % 2 !== 0 && 'col-span-2 md:col-span-1'
                 )}
               >
                 <div className="flex items-center justify-between mb-1">

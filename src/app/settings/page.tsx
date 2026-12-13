@@ -2,6 +2,7 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
+import { ThemeToggle } from '@/components/ThemeToggle';
 import { Input } from '@/components/ui/input';
 import { ArrowLeft, Mail, KeyRound, CheckCircle2, Eye, EyeOff, Package } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -101,22 +102,22 @@ export default function SettingsPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#080810]">
-      <header className="safe-t safe-x sticky top-0 z-30 border-b border-white/8 bg-[#080810]/80 backdrop-blur-xl">
+    <div className="min-h-screen bg-canvas">
+      <header className="safe-t safe-x sticky top-0 z-30 border-b border-white/8 bg-canvas/80 backdrop-blur-xl">
         <div className="max-w-lg mx-auto px-4 sm:px-6 py-4 flex items-center gap-3">
           <button onClick={() => router.push('/')} className="p-1.5 rounded-lg text-gray-500 hover:text-gray-300 hover:bg-white/8 transition-colors">
             <ArrowLeft size={16} />
           </button>
           <div className="flex items-center gap-2">
             <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center">
-              <Package size={13} className="text-white" />
+              <Package size={13} className="text-on-accent" />
             </div>
             <span className="font-semibold text-white">Account Settings</span>
           </div>
         </div>
       </header>
 
-      <main className="safe-x max-w-lg mx-auto px-4 sm:px-6 py-8 space-y-4">
+      <main className="safe-px max-w-lg mx-auto py-8 space-y-4">
         {user && (
           <div className="bg-white/4 border border-white/10 rounded-xl px-4 py-3 flex items-center gap-3">
             <div className="w-9 h-9 rounded-full bg-violet-500/20 border border-violet-500/30 flex items-center justify-center text-violet-300 font-bold text-sm">

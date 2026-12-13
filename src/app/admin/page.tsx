@@ -395,9 +395,9 @@ export default function AdminPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#080810]">
+    <div className="min-h-screen bg-canvas">
       {/* Header */}
-      <header className="safe-t safe-x sticky top-0 z-30 border-b border-white/8 bg-[#080810]/80 backdrop-blur-xl">
+      <header className="safe-t safe-x sticky top-0 z-30 border-b border-white/8 bg-canvas/80 backdrop-blur-xl">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <Link
@@ -410,7 +410,7 @@ export default function AdminPage() {
             <span className="text-white/20 select-none">|</span>
             <div className="flex items-center gap-2">
               <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center shadow shadow-violet-500/30">
-                <Package size={14} className="text-white" />
+                <Package size={14} className="text-on-accent" />
               </div>
               <span className="text-base font-semibold text-white">Admin Panel</span>
             </div>
@@ -424,7 +424,7 @@ export default function AdminPage() {
         </div>
       </header>
 
-      <main className="safe-x max-w-5xl mx-auto px-4 sm:px-6 py-6 space-y-5">
+      <main className="safe-px max-w-5xl mx-auto py-6 space-y-5">
         <ConsolidateStocktake />
         {/* Title row */}
         <div className="flex items-center justify-between">

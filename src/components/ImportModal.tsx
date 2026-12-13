@@ -265,7 +265,7 @@ export function ImportModal({ open, onClose, onImported }: Props) {
             <div key={s} className="flex items-center gap-1.5 shrink-0">
               <div className={cn(
                 'w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0',
-                active ? 'bg-violet-500 text-white' : past ? 'bg-emerald-500 text-white' : 'bg-white/10 text-gray-500'
+                active ? 'bg-violet-500 text-on-accent' : past ? 'bg-emerald-500 text-on-accent' : 'bg-white/10 text-gray-500'
               )}>
                 {past ? <CheckCircle2 size={12} /> : i + 1}
               </div>

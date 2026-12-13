@@ -623,7 +623,7 @@ function DoseRow({
               'flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 transition-all',
               'focus:outline-none focus:ring-2 focus:ring-violet-500/50',
               taken
-                ? 'border-emerald-500 bg-emerald-500 text-white'
+                ? 'border-emerald-500 bg-emerald-500 text-on-accent'
                 : 'border-white/15 bg-white/5 text-transparent hover:border-white/30 hover:bg-white/10 active:scale-95',
               busy && 'pointer-events-none opacity-50'
             )}
